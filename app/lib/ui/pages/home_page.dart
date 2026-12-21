@@ -14,11 +14,13 @@ class HomePage extends StatelessWidget {
     required this.controller,
     required this.onAdd,
     required this.onSettings,
+    required this.onFeedback,
   });
 
   final CardController controller;
   final VoidCallback onAdd;
   final VoidCallback onSettings;
+  final VoidCallback onFeedback;
 
   @override
   Widget build(BuildContext context) {
@@ -27,58 +29,87 @@ class HomePage extends StatelessWidget {
       builder: (context, _) {
         return SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                ConnectionStatusBar(
-                  controller: controller,
-                  onSettings: onSettings,
-                ),
-                const SizedBox(height: 6),
-                _ScoreHeader(controller: controller),
-                const SizedBox(height: 14),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: _StatCard(
-                        label: '本周',
-                        value: '+${controller.weeklyEarned}',
-                        highlight: true,
+          child: Column(
+            children: <Widget>[
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      ConnectionStatusBar(
+                        controller: controller,
+                        onSettings: onSettings,
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        label: '累计',
-                        value: '${controller.totalEarned}',
+                      const SizedBox(height: 6),
+                      _ScoreHeader(controller: controller),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _StatCard(
+                              label: '本周',
+                              value: '+${controller.weeklyEarned}',
+                              highlight: true,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _StatCard(
+                              label: '累计',
+                              value: '${controller.totalEarned}',
+                            ),
+                          ),
+                        ],
                       ),
+                      const SizedBox(height: 22),
+                      PrimaryButton(
+                        label: controller.isAuthenticated ? '去加分' : '解锁后加分',
+                        onPressed: onAdd,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          const Icon(Icons.check_circle,
+                              size: 14, color: AppColors.mint),
+                          const SizedBox(width: 6),
+                          Text(
+                            controller.isAuthenticated
+                                ? '已与卡片同步 · ${controller.parent?.displayName ?? '家长'}'
+                                : '已连接，等待解锁',
+                            style: AppTheme.hint.copyWith(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // 固定在首页底部（不随内容滚动），任何屏幕高度下都不用滚动就能看到。
+              Center(
+                child: TextButton.icon(
+                  key: const ValueKey<String>('home-feedback-button'),
+                  onPressed: onFeedback,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(
+                    Icons.mark_email_unread_outlined,
+                    size: 16,
+                    color: AppColors.orangeDark,
+                  ),
+                  label: const Text(
+                    '意见反馈',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.orangeDark,
                     ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 22),
-                PrimaryButton(
-                  label: controller.isAuthenticated ? '去加分' : '解锁后加分',
-                  onPressed: onAdd,
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    const Icon(Icons.check_circle,
-                        size: 14, color: AppColors.mint),
-                    const SizedBox(width: 6),
-                    Text(
-                      controller.isAuthenticated
-                          ? '已与卡片同步 · ${controller.parent?.displayName ?? '家长'}'
-                          : '已连接，等待解锁',
-                      style: AppTheme.hint.copyWith(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },

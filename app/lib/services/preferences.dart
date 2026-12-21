@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/app_contact.dart';
 import 'reason_deltas.dart';
 
 /// 本地偏好：家长密码、家长名、上次连接的卡片。
@@ -21,6 +22,8 @@ class AppPrefs {
   static const String _keySafetySnapshot = 'restore_safety_snapshot';
   static const String _keySafetySnapshotAt = 'restore_safety_snapshot_at';
   static const String _keyReasonDeltasPrefix = 'reason_deltas_';
+  static const String _keyFeedbackEmail = 'feedback_email';
+  static const String _keyPrivacyConsentV1 = 'privacy_consent_v1';
 
   final SharedPreferences _prefs;
 
@@ -111,6 +114,57 @@ class AppPrefs {
   Future<void> clearDevice() async {
     await _prefs.remove(_keyDeviceId);
     await _prefs.remove(_keyDeviceName);
+  }
+
+  // ------------------------------------------------------------- 隐私同意
+
+  /// 当前隐私政策版本是否已由用户明确同意。
+  bool get hasPrivacyConsent => _prefs.getBool(_keyPrivacyConsentV1) ?? false;
+
+  /// 记录用户已同意当前隐私政策；写入失败时返回 false。
+  Future<bool> acceptPrivacyConsent() async {
+    try {
+      return await _prefs.setBool(_keyPrivacyConsentV1, true);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ------------------------------------------------------------- 意见反馈
+
+  /// 当前生效的反馈邮箱：优先用用户改过的，未设置或内容非法时回落到默认邮箱。
+  String get feedbackEmail {
+    final value = (_prefs.getString(_keyFeedbackEmail) ?? '').trim();
+    return isValidEmailAddress(value) ? value : AppContact.feedbackEmail;
+  }
+
+  /// 保存反馈邮箱；成功返回 true，非法值或写入失败返回 false（不抛异常）。
+  ///
+  /// 传空字符串或默认邮箱时清除自定义值。legacy SharedPreferences 在写平台
+  /// 存储前就会更新内存缓存，所以失败时要从磁盘重新加载，避免界面报失败、
+  /// 再次进入却显示未真正保存的新邮箱。
+  Future<bool> saveFeedbackEmail(String value) async {
+    final trimmed = value.trim();
+    var saved = false;
+    try {
+      if (trimmed.isEmpty || trimmed == AppContact.feedbackEmail) {
+        saved = await _prefs.remove(_keyFeedbackEmail);
+      } else if (isValidEmailAddress(trimmed)) {
+        saved = await _prefs.setString(_keyFeedbackEmail, trimmed);
+      } else {
+        return false;
+      }
+    } catch (_) {
+      saved = false;
+    }
+    if (!saved) {
+      try {
+        await _prefs.reload();
+      } catch (_) {
+        // 重新加载也失败时保持现状，至少不向调用方抛异常。
+      }
+    }
+    return saved;
   }
 
   // ------------------------------------------------------------- 备份与恢复

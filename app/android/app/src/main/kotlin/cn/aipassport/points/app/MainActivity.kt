@@ -40,6 +40,8 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var pendingUri: String? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var nfcGuardEnabled = false
+    private var lastGuardNotifyMs = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,6 +66,18 @@ class MainActivity : FlutterActivity() {
                     }
                     "openAppSettings" -> {
                         openAppSettings()
+                        result.success(null)
+                    }
+                    // NFC 写入页停留期间保持静音 Reader Mode，避免写完后卡片还贴着手机就立刻触发系统重扫。
+                    "setNfcGuard" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        nfcGuardEnabled = enabled
+                        if (enabled) enableNfcGuard()
+                        result.success(null)
+                    }
+                    "stopNfcGuard" -> {
+                        nfcGuardEnabled = false
+                        disableNfcReaderMode()
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -143,6 +157,20 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (nfcGuardEnabled) {
+            enableNfcGuard()
+        }
+    }
+
+    override fun onPause() {
+        if (nfcGuardEnabled) {
+            disableNfcReaderMode()
+        }
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -153,6 +181,39 @@ class MainActivity : FlutterActivity() {
         } else {
             ch.invokeMethod("nfcIntent", uri)
         }
+    }
+
+    /**
+     * 在写入页停留期间保持 Reader Mode（跳过 NDEF 解析且关闭系统提示音），
+     * 用原子替换回调替代 disableReaderMode，防止卡片还贴在手机背面时被系统重新唤起。
+     */
+    private fun enableNfcGuard() {
+        val adapter = NfcAdapter.getDefaultAdapter(this) ?: return
+        if (!adapter.isEnabled) return
+        val flags = NfcAdapter.FLAG_READER_NFC_A or
+            NfcAdapter.FLAG_READER_NFC_B or
+            NfcAdapter.FLAG_READER_NFC_F or
+            NfcAdapter.FLAG_READER_NFC_V or
+            NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK or
+            NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
+        runCatching {
+            adapter.enableReaderMode(
+                this,
+                {
+                    val now = System.currentTimeMillis()
+                    if (now - lastGuardNotifyMs >= 1500L) {
+                        lastGuardNotifyMs = now
+                        runOnUiThread { channel?.invokeMethod("nfcGuardTag", null) }
+                    }
+                },
+                flags,
+                null,
+            )
+        }
+    }
+
+    private fun disableNfcReaderMode() {
+        runCatching { NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this) }
     }
 
     /** 从 NDEF_DISCOVERED / VIEW 的 Intent 中解析 aipassport:// 链接。 */

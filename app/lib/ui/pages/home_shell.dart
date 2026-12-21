@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_contact.dart';
 import '../../services/card_controller.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/about_app_dialog.dart';
 import '../widgets/card_title_editor.dart';
 import 'add_points_page.dart';
 import 'connect_page.dart';
@@ -122,151 +123,165 @@ class _HomeShellState extends State<HomeShell> {
     await showCardTitleEditor(context, controller: _controller);
   }
 
+  /// 打开意见反馈页（首页底部入口和设置面板入口共用）。
+  void _openFeedback() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FeedbackPage(prefs: _controller.prefs),
+      ),
+    );
+  }
+
+  void _openAbout() {
+    showAppAboutDialog(context);
+  }
+
   void _openSettings() {
     showModalBottomSheet<void>(
       context: context,
+      // 面板不再限制为屏幕 75% 高：高度由内容决定，超过屏幕时内部列表才滚动，
+      // 这样 8 个菜单项在常见屏幕（含 360×640）上不用滚动也能一次看全。
+      isScrollControlled: true,
       backgroundColor: AppColors.card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
         return SafeArea(
-          child: ConstrainedBox(
-            // 菜单项较多（含新增的断开入口），小屏上要能滚动，否则底部会被裁掉。
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(sheetContext).size.height * 0.75,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const SizedBox(height: 12),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.divider,
-                    borderRadius: BorderRadius.circular(2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  key: const ValueKey<String>('settings-scroll'),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      ListTile(
+                        leading: const Icon(Icons.badge_outlined,
+                            color: AppColors.orangeDark),
+                        title: const Text('卡片标题'),
+                        subtitle: Text(
+                          '自定义卡面左上角标题，最多 8 个汉字',
+                          style: AppTheme.hint.copyWith(fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _openTitleEditor();
+                        },
+                      ),
+                      ListTile(
+                        leading:
+                            const Icon(Icons.tune, color: AppColors.orangeDark),
+                        title: const Text('加分项分值'),
+                        subtitle: Text(
+                          '自定义每个加分项和兑换奖励的分值',
+                          style: AppTheme.hint.copyWith(fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReasonDeltasPage(
+                                controller: _controller,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      ListTile(
+                        leading:
+                            const Icon(Icons.nfc, color: AppColors.orangeDark),
+                        title: const Text('碰一碰设置'),
+                        subtitle: Text(
+                          _controller.nfcWritten ? '已写入卡片' : '还没写入 NFC 标签',
+                          style: AppTheme.hint.copyWith(fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => NfcPage(controller: _controller),
+                            ),
+                          );
+                        },
+                      ),
+                      ListTile(
+                        leading:
+                            const Icon(Icons.sync, color: AppColors.orangeDark),
+                        title: const Text('刷新卡片数据'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _controller.refresh();
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.swap_horiz,
+                            color: AppColors.orangeDark),
+                        title: const Text('切换设备'),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _switchDevice();
+                        },
+                      ),
+                      ListTile(
+                        leading:
+                            const Icon(Icons.link_off, color: AppColors.danger),
+                        title: const Text('断开连接'),
+                        subtitle: Text(
+                          _controller.isDemo ? '演示模式无需连接' : '回到扫描页，可重新连接同一张卡',
+                          style: AppTheme.hint.copyWith(fontSize: 12),
+                        ),
+                        enabled: !_controller.isDemo,
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _disconnectCard();
+                        },
+                      ),
+                      ListTile(
+                        key: const ValueKey<String>('settings-feedback-tile'),
+                        leading: const Icon(Icons.mark_email_unread_outlined,
+                            color: AppColors.orangeDark),
+                        title: const Text('意见反馈'),
+                        subtitle: Text(
+                          _controller.prefs.feedbackEmail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.hint.copyWith(fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _openFeedback();
+                        },
+                      ),
+                      ListTile(
+                        key: const ValueKey<String>('settings-about-tile'),
+                        leading: const Icon(Icons.info_outline,
+                            color: AppColors.inkSoft),
+                        title: const Text('关于'),
+                        subtitle: Text(AppContact.versionLabel,
+                            style: AppTheme.hint.copyWith(fontSize: 12)),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          _openAbout();
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        ListTile(
-                          leading: const Icon(Icons.badge_outlined,
-                              color: AppColors.orangeDark),
-                          title: const Text('卡片标题'),
-                          subtitle: Text(
-                            '自定义卡面左上角标题，最多 8 个汉字',
-                            style: AppTheme.hint.copyWith(fontSize: 12),
-                          ),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            _openTitleEditor();
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.tune,
-                              color: AppColors.orangeDark),
-                          title: const Text('加分项分值'),
-                          subtitle: Text(
-                            '自定义每个加分项和兑换奖励的分值',
-                            style: AppTheme.hint.copyWith(fontSize: 12),
-                          ),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => ReasonDeltasPage(
-                                  controller: _controller,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.nfc,
-                              color: AppColors.orangeDark),
-                          title: const Text('碰一碰设置'),
-                          subtitle: Text(
-                            _controller.nfcWritten ? '已写入卡片' : '还没写入 NFC 标签',
-                            style: AppTheme.hint.copyWith(fontSize: 12),
-                          ),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    NfcPage(controller: _controller),
-                              ),
-                            );
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.sync,
-                              color: AppColors.orangeDark),
-                          title: const Text('刷新卡片数据'),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            _controller.refresh();
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.swap_horiz,
-                              color: AppColors.orangeDark),
-                          title: const Text('切换设备'),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            _switchDevice();
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.link_off,
-                              color: AppColors.danger),
-                          title: const Text('断开连接'),
-                          subtitle: Text(
-                            _controller.isDemo ? '演示模式无需连接' : '回到扫描页，可重新连接同一张卡',
-                            style: AppTheme.hint.copyWith(fontSize: 12),
-                          ),
-                          enabled: !_controller.isDemo,
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            _disconnectCard();
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.mark_email_unread_outlined,
-                              color: AppColors.orangeDark),
-                          title: const Text('意见反馈'),
-                          subtitle: Text(
-                            AppContact.feedbackEmail,
-                            style: AppTheme.hint.copyWith(fontSize: 12),
-                          ),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const FeedbackPage(),
-                              ),
-                            );
-                          },
-                        ),
-                        ListTile(
-                          leading: const Icon(Icons.info_outline,
-                              color: AppColors.inkSoft),
-                          title: const Text('关于'),
-                          subtitle: Text(AppContact.versionLabel,
-                              style: AppTheme.hint.copyWith(fontSize: 12)),
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -280,6 +295,7 @@ class _HomeShellState extends State<HomeShell> {
         controller: _controller,
         onAdd: _openAdd,
         onSettings: _openSettings,
+        onFeedback: _openFeedback,
       ),
       HistoryPage(controller: _controller, onSettings: _openSettings),
       PetsPage(controller: _controller, onSettings: _openSettings),

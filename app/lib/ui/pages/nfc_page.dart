@@ -32,10 +32,25 @@ class _NfcPageState extends State<NfcPage> {
   @override
   void initState() {
     super.initState();
+    NfcUriService.enterWritePage(onIgnoredLaunch: _handleIgnoredLaunch);
     NfcUriService.isAvailable().then((value) {
       if (!mounted) return;
       setState(() => _available = value);
     });
+  }
+
+  @override
+  void dispose() {
+    NfcUriService.exitWritePage(onIgnoredLaunch: _handleIgnoredLaunch);
+    NfcUriService.cancelWrite();
+    super.dispose();
+  }
+
+  void _handleIgnoredLaunch() {
+    if (!mounted || _writing || _done || !_available || _cardName.isEmpty) {
+      return;
+    }
+    showToast(context, '请先点下方「写入我的卡片」开启写入模式');
   }
 
   String get _cardName => widget.controller.cardName;
@@ -66,6 +81,8 @@ class _NfcPageState extends State<NfcPage> {
         _writing = false;
         _done = true;
       });
+    } on NfcWriteCancelledException {
+      return;
     } on NfcWriteException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -138,12 +155,19 @@ class _NfcPageState extends State<NfcPage> {
                         background: Color(0xFFF2E9DD),
                         text: '需要先连接实体卡片，才能把卡片标识写进标签',
                       )
-                    else
+                    else if (_writing)
                       const _Banner(
                         icon: Icons.nfc,
                         color: AppColors.orange,
                         background: AppColors.orangeSoft,
-                        text: '把卡片贴在手机背面，等待写入完成',
+                        text: '已进入写入模式，请把卡片贴在手机背面…',
+                      )
+                    else
+                      const _Banner(
+                        icon: Icons.touch_app_outlined,
+                        color: AppColors.orangeDark,
+                        background: AppColors.orangeSoft,
+                        text: '先点下方「写入我的卡片」，再把卡片贴在手机背面',
                       ),
                     const SizedBox(height: 20),
                     SoftCard(
@@ -154,15 +178,23 @@ class _NfcPageState extends State<NfcPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              const Icon(Icons.link,
-                                  size: 16, color: AppColors.orange),
+                              const Padding(
+                                padding: EdgeInsets.only(top: 2),
+                                child: Icon(Icons.link,
+                                    size: 16, color: AppColors.orange),
+                              ),
                               const SizedBox(width: 6),
-                              Text(
-                                _uri,
-                                style: AppTheme.body.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                              Expanded(
+                                child: Text(
+                                  _uri,
+                                  softWrap: true,
+                                  style: AppTheme.body.copyWith(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.4,
+                                  ),
                                 ),
                               ),
                             ],
