@@ -1,0 +1,100 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// ---------------------------------------------------------------------------
+// 发布签名
+// 读取顺序：
+//   1. points-pet-card/keystore/key.properties（仓库根目录的本地正式证书）
+//   2. android/key.properties（CI 或换机器时放这里）
+// 两者都不存在时回退 debug 签名，保证任何机器上 `flutter build apk --release` 都能跑通。
+// ---------------------------------------------------------------------------
+def releaseKeystorePropertiesFile = rootProject.file('../../keystore/key.properties')
+if (!releaseKeystorePropertiesFile.exists()) {
+    releaseKeystorePropertiesFile = rootProject.file('key.properties')
+}
+def hasReleaseKeystore = releaseKeystorePropertiesFile.exists()
+def keystoreProperties = new Properties()
+if (hasReleaseKeystore) {
+    releaseKeystorePropertiesFile.withInputStream { stream ->
+        keystoreProperties.load(stream)
+    }
+}
+
+def resolveStoreFile = { String path ->
+    def candidate = new File(path)
+    if (candidate.isAbsolute()) {
+        return candidate
+    }
+    def fromAndroidRoot = rootProject.file(path)
+    if (fromAndroidRoot.exists()) {
+        return fromAndroidRoot
+    }
+    return new File(releaseKeystorePropertiesFile.parentFile, path)
+}
+
+android {
+    namespace = "cn.aipassport.points.app"
+    compileSdk = 35
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = "cn.aipassport.points.app"
+        minSdk = 21
+        targetSdk = 34
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                keyAlias = keystoreProperties['keyAlias']
+                keyPassword = keystoreProperties['keyPassword']
+                storeFile = resolveStoreFile(keystoreProperties['storeFile'])
+                storePassword = keystoreProperties['storePassword']
+            }
+        }
+    }
+
+    packagingOptions {
+        resources {
+            excludes += ["META-INF/{AL2.0,LGPL2.1}"]
+        }
+    }
+
+    buildTypes {
+        debug {
+            // debug 也用同一张正式证书：这样 `flutter run` / debug APK 和正式包
+            // 签名一致，手机上装了正式版也能直接覆盖调试，不用先卸载。
+            signingConfig = hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
+        }
+        release {
+            // 有正式证书就用它，否则回退 debug，保证换机器也能构建。
+            signingConfig = hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+// 构建 release 时打印实际使用的签名来源，避免误发 debug 证书的包。
+if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
+    println hasReleaseKeystore
+            ? "[signing] release 使用正式证书：${keystoreProperties['storeFile']}（alias=${keystoreProperties['keyAlias']}）"
+            : "[signing] 未找到 key.properties，release 回退 debug 签名"
+}

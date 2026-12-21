@@ -1,0 +1,144 @@
+# AI Passport 儿童积分卡 · 仓库根 .gitignore
+#
+# 本仓库混合了四类工程：
+#   firmware/  ESP-IDF (ESP32-C3, C)
+#   app/       Flutter (Dart + Android/Gradle)
+#   web/       纯静态站点 + Node 原生测试
+#   tools/     Python 资源处理脚本
+#
+# firmware/、app/、keystore/ 下已有各自的 .gitignore；本文件是统一兜底，
+# 保证删掉子规则、或新增子工程时也不会把构建产物和密钥带进版本库。
+
+# ============================================================
+# 密钥与本地私有配置（最重要，永远不要提交）
+# ============================================================
+# 安卓正式签名证书与口令
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# 本地环境变量
+.env
+.env.*
+!.env.example
+
+# 网页版部署脚本的服务器配置（含服务器地址与私钥路径，按机器不同，不入库）
+tools/sftp.json
+
+# 本机路径、SDK 位置等
+local.properties
+
+# ============================================================
+# 系统与编辑器
+# ============================================================
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+desktop.ini
+
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+
+# ============================================================
+# Python（tools/ 下的资源处理脚本）
+# ============================================================
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# 下载的字体等缓存（firmware/tools/.cache/、tools/.cache/）
+.cache/
+
+# ============================================================
+# ESP-IDF 固件（firmware/）
+# ============================================================
+build/
+sdkconfig
+sdkconfig.old
+sdkconfig.*.bak
+managed_components/
+compile_commands.json
+.ccache/
+.espressif/
+
+# ============================================================
+# Flutter / Dart / Android（app/）
+# ============================================================
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+
+# 保留：pubspec.lock、.metadata、android/gradle/wrapper/*（应提交）
+
+# Flutter 构建输出与符号化文件
+app.*.symbols
+app.*.map.json
+
+# Gradle / Android 构建缓存与产物
+**/android/.gradle/
+**/android/captures/
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
+# 未来若加 iOS / macOS / Windows / Linux 端
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/macos/Pods/
+**/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+
+# ============================================================
+# Web / Node（web/）
+# ============================================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 保留：package.json、package-lock.json（依赖锁定应提交）
+
+# 测试与覆盖率
+coverage/
+.nyc_output/
+
+
+# ============================================================
+# 杂项
+# ============================================================
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# 本地刷机/调试临时产物（如临时导出的镜像、日志）
+*.apbk
+*.seriallog
+
+# 真机截屏与刷机备份（本地产物，不入库）
+artifacts/
+device-backup-*/
+keystore/

@@ -1,0 +1,17 @@
+gradle-wrapper.jar
+/.gradle
+/captures/
+/gradlew
+/gradlew.bat
+/local.properties
+GeneratedPluginRegistrant.java
+
+# Remember to never publicly share your keystore.
+# 正式签名证书与口令放在 ../../keystore/（release.jks + key.properties），
+# 这里也一并排除，防止以后把 android/key.properties 复制进来误提交。
+# See https://flutter.dev/to/reference-keystore
+key.properties
+*.keystore
+*.jks
+**/*.keystore
+**/*.jks

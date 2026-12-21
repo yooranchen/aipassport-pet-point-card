@@ -1,0 +1,11 @@
+{
+  "name": "aipass-points-pet-card-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI Passport 儿童积分卡 · 免安装 Web Bluetooth 网页版（零构建静态站点）",
+  "scripts": {
+    "test": "node --test test/",
+    "serve": "python3 -m http.server 8080"
+  }
+}

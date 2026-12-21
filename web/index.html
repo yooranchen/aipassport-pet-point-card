@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FFF8EE" />
+    <meta name="description" content="AI Passport 儿童积分卡网页版：安卓 Chrome / Edge 打开网页，用蓝牙连接卡片加分、喂养宠物、导出明细。" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>AI Passport 积分卡 · 网页版</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon-192.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="env-banner" class="env-banner" hidden></div>
+
+      <!-- ============================== 连接页 ============================== -->
+      <section id="screen-connect" class="screen is-active">
+        <div class="connect-hero">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" role="img">
+              <rect x="6" y="4" width="52" height="56" rx="14" fill="#FF9F43" />
+              <circle cx="32" cy="37" r="11" fill="#FFF8EE" />
+              <circle cx="19" cy="25" r="6" fill="#FFF8EE" />
+              <circle cx="32" cy="18" r="6" fill="#FFF8EE" />
+              <circle cx="45" cy="25" r="6" fill="#FFF8EE" />
+            </svg>
+          </div>
+          <p class="eyebrow">AI PASSPORT</p>
+          <h1>积分卡 · 网页版</h1>
+          <p class="lead">不装 App，安卓 Chrome / Edge 打开网页就能连卡加分、养宠物。</p>
+        </div>
+
+        <div class="card connect-card">
+          <div class="card-head">
+            <span class="status-dot" id="ble-dot"></span>
+            <span id="ble-status">正在检查蓝牙能力…</span>
+          </div>
+          <button id="btn-connect" class="btn btn-primary btn-lg" type="button">连接我的积分卡</button>
+          <button id="btn-connect-any" class="btn btn-ghost btn-sm" type="button" hidden>
+            找不到设备？显示全部蓝牙设备
+          </button>
+          <button id="btn-refresh-authorized" class="btn btn-ghost btn-sm" type="button">
+            查看已授权卡片
+          </button>
+          <ul id="authorized-list" class="device-list"></ul>
+          <div class="divider"><span>或者先体验</span></div>
+          <button id="btn-demo" class="btn btn-mint btn-lg" type="button">进入演示模式</button>
+          <p class="hint center">演示模式在浏览器内模拟一张 128 分的卡片，无需硬件。</p>
+        </div>
+
+        <ol class="steps card">
+          <li><b>1 · 打开卡片</b><span>长按上键开机，屏幕出现 <code>AIPASS-XXXX</code>。</span></li>
+          <li><b>2 · 点击连接</b><span>在系统弹窗里选择这张卡片。</span></li>
+          <li><b>3 · 输入家长密码</b><span>首次使用会引导设置 4 位密码，卡片会记住这位家长。</span></li>
+        </ol>
+
+        <button class="link-btn" type="button" data-nav="help">使用帮助 · NFC 碰一碰 · 重置绑定</button>
+        <p class="footnote">需要安卓 Chrome / Edge，且网页为 HTTPS 或 localhost。</p>
+      </section>
+
+      <!-- ============================== 鉴权页 ============================== -->
+      <section id="screen-auth" class="screen">
+        <div class="page-head">
+          <button class="icon-btn" type="button" data-action="auth-back" aria-label="返回">←</button>
+          <div>
+            <p class="eyebrow">连接成功</p>
+            <h2 id="auth-title">输入家长密码</h2>
+          </div>
+        </div>
+        <p id="auth-device" class="hint"></p>
+
+        <div class="card auth-card">
+          <label class="field-label" for="parent-name">你的称呼</label>
+          <div id="name-chips" class="chip-row"></div>
+          <input id="parent-name" class="text-input" maxlength="6" autocomplete="off" placeholder="例如：妈妈" />
+          <p class="hint">最多 2 个汉字，会显示在积分明细里。</p>
+
+          <div class="pin-dots" id="pin-dots" aria-label="家长密码">
+            <i></i><i></i><i></i><i></i>
+          </div>
+
+          <div class="keypad" id="pin-keypad">
+            <button type="button" data-key="1">1</button>
+            <button type="button" data-key="2">2</button>
+            <button type="button" data-key="3">3</button>
+            <button type="button" data-key="4">4</button>
+            <button type="button" data-key="5">5</button>
+            <button type="button" data-key="6">6</button>
+            <button type="button" data-key="7">7</button>
+            <button type="button" data-key="8">8</button>
+            <button type="button" data-key="9">9</button>
+            <span class="keypad-blank"></span>
+            <button type="button" data-key="0">0</button>
+            <button type="button" data-key="back" aria-label="删除">⌫</button>
+          </div>
+
+          <button id="btn-auth-submit" class="btn btn-primary btn-lg" type="button">确认</button>
+          <p id="auth-error" class="form-error" hidden></p>
+        </div>
+      </section>
+
+      <!-- ============================== 主应用 ============================== -->
+      <section id="screen-main" class="screen">
+        <header class="topbar">
+          <div class="topbar-line">
+            <span class="status-dot is-online"></span>
+            <button id="btn-edit-title" class="top-title-btn" type="button" title="修改卡片标题">
+              <span id="top-device">我的积分卡</span>
+              <span class="top-title-pen" aria-hidden="true">✎</span>
+            </button>
+            <span id="demo-chip" class="chip-mini" hidden>演示</span>
+          </div>
+          <button id="btn-lock" class="icon-btn" type="button" title="锁定家长模式">锁定</button>
+        </header>
+
+        <main>
+          <!-- 首页 -->
+          <section id="page-home" class="page is-active">
+            <div class="score-card card">
+              <div class="pet-stage">
+                <canvas id="pet-canvas" width="144" height="144" aria-label="宠物动画"></canvas>
+              </div>
+              <div class="score-number" id="home-points">0</div>
+              <div class="score-label">当前可用积分</div>
+              <div class="pet-meta">
+                <span id="home-element" class="chip-mini">火系</span>
+                <span id="home-stage" class="chip-mini is-mint">幼体</span>
+              </div>
+              <div class="progress" aria-hidden="true"><div class="progress-bar" id="home-progress"></div></div>
+              <p class="hint center" id="home-progress-text">温暖 0%</p>
+              <button id="btn-feed" class="btn btn-mint btn-block" type="button">
+                喂养出战宠物 <span id="feed-cost">-5</span>
+              </button>
+            </div>
+
+            <div class="stat-row">
+              <div class="stat card"><span>今天</span><b id="home-today">+0</b></div>
+              <div class="stat card"><span>本周</span><b id="home-week">+0</b></div>
+              <div class="stat card"><span>累计</span><b id="home-earned">0</b></div>
+            </div>
+
+            <button class="btn btn-primary btn-lg btn-block" type="button" data-nav="add">去加分</button>
+            <p class="sync-line" id="home-sync">已与卡片同步</p>
+          </section>
+
+          <!-- 加分页 -->
+          <section id="page-add" class="page">
+            <div class="page-head">
+              <div>
+                <p class="eyebrow">加 / 扣分</p>
+                <h2>今天表现怎么样？</h2>
+              </div>
+              <div class="balance"><span>余额</span><b id="add-balance">0</b></div>
+            </div>
+
+            <div class="reason-grid" id="reason-grid"></div>
+
+            <div class="card reward-row">
+              <button class="reward-btn" type="button" data-action="add-reward">
+                <span>🎁</span><b>兑换奖励</b><small>-10</small>
+              </button>
+              <button class="reward-btn" type="button" data-action="custom-open">
+                <span>⭐</span><b>自定义分值</b><small>自己填</small>
+              </button>
+            </div>
+
+            <div id="custom-panel" class="card custom-panel" hidden>
+              <label class="field-label" for="custom-value">分值（1–99）</label>
+              <div class="stepper">
+                <button type="button" data-action="custom-minus" aria-label="减少">−</button>
+                <input id="custom-value" type="number" inputmode="numeric" min="1" max="99" value="5" />
+                <button type="button" data-action="custom-plus" aria-label="增加">+</button>
+              </div>
+              <label class="field-label" for="custom-note">事项（可留空）</label>
+              <input id="custom-note" class="text-input" maxlength="6" placeholder="例如：主动刷牙" />
+              <button class="btn btn-primary btn-block" type="button" data-action="custom-submit">确认加分</button>
+            </div>
+
+            <p class="hint center">加分实时写入卡片；断网时会先记为「待同步」，重连后自动补写。</p>
+          </section>
+
+          <!-- 明细页 -->
+          <section id="page-history" class="page">
+            <div class="page-head">
+              <div>
+                <p class="eyebrow">流水</p>
+                <h2>积分明细</h2>
+              </div>
+              <button id="btn-export" class="btn btn-ghost btn-sm" type="button">导出 CSV</button>
+            </div>
+            <div id="history-list" class="history-list"></div>
+          </section>
+
+          <!-- 宠物：卡上 4 槽 + 32 仓库 -->
+          <section id="page-pets" class="page">
+            <div class="page-head">
+              <div>
+                <p class="eyebrow">宠物本</p>
+                <h2>我的宠物</h2>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3>卡上的 4 个槽位</h3>
+              <p class="hint">点亮「出战」的那只才会被喂养；点其他已放入的槽位即可切换出战。</p>
+              <div id="book-grid" class="book-grid">
+                <div class="book-loading hint">正在读取卡上宠物…</div>
+              </div>
+            </div>
+
+            <div class="warehouse-head">
+              <h3>宠物仓库</h3>
+              <span id="pet-count" class="chip-mini">0 / 32</span>
+            </div>
+            <div id="pets-used" class="pet-used-list"></div>
+
+            <div class="card">
+              <h3>内置宠物</h3>
+              <p class="hint">写入卡片后，可在卡片屏幕上切换当前宠物。</p>
+              <div id="builtin-pets" class="builtin-list"></div>
+            </div>
+
+            <div class="card">
+              <h3>导入 .pet</h3>
+              <p class="hint">先校验 APET 文件头、长度与 CRC32，通过后才写入卡片。</p>
+              <input id="pet-file" class="file-input" type="file" accept=".pet,application/octet-stream" />
+              <div id="upload-progress" class="progress" hidden><div class="progress-bar" id="upload-bar"></div></div>
+              <p id="upload-text" class="hint"></p>
+            </div>
+
+            <div class="card">
+              <h3>32 个槽位</h3>
+              <div id="slot-grid" class="slot-grid"></div>
+            </div>
+          </section>
+
+          <!-- 帮助页 -->
+          <section id="page-help" class="page">
+            <div class="page-head">
+              <div>
+                <p class="eyebrow">设置与帮助</p>
+                <h2>卡片设置</h2>
+              </div>
+            </div>
+
+            <div class="card" id="title-card">
+              <h3>卡片标题</h3>
+              <p class="hint">显示在卡片左上角，最多 8 个汉字；留空则显示「我的积分卡」。</p>
+              <div class="title-edit-row">
+                <input
+                  id="title-input"
+                  class="text-input"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="我的积分卡"
+                  aria-label="卡片标题"
+                />
+                <span id="title-count" class="title-count">0/8</span>
+              </div>
+              <p class="hint title-font-hint">仅支持常用字，生僻字可能显示为方框。</p>
+              <button id="btn-save-title" class="btn btn-primary btn-block" type="button">保存到卡片</button>
+              <p id="title-msg" class="form-error" hidden></p>
+            </div>
+
+            <div class="card help-card">
+              <h3>① 先把网页放到 HTTPS 上</h3>
+              <p>Web Bluetooth 只允许 <b>HTTPS</b> 或 <b>localhost</b>。把 <code>web/</code> 目录原样上传到 GitHub Pages、Cloudflare Pages 或任意静态空间，得到一个 <code>https://…</code> 网址。</p>
+              <p class="hint">本地试玩：在 web 目录运行 <code>python3 -m http.server 8080</code>，手机访问电脑局域网 IP 时仍需 HTTPS，建议先用电脑 Chrome 的 localhost 调试。</p>
+            </div>
+
+            <div class="card help-card">
+              <h3>② 把网址写进卡片 NFC 标签</h3>
+              <ol>
+                <li>打开本项目的家长 App，或任意「NFC 工具 / NFC Tools」。</li>
+                <li>选择「写标签」→「NDEF」→「URI / 网址」。</li>
+                <li>填入上面的 HTTPS 网址，把手机贴近卡片背面的 NFC 区域完成写入。</li>
+                <li>以后手机碰一碰卡片，就会直接打开这个网页。</li>
+              </ol>
+              <p class="hint">iPhone 需 iOS 13+ 才能读 NDEF；微信内打开时，点右上角 ··· 选择「在浏览器打开」。</p>
+            </div>
+
+            <div class="card help-card">
+              <h3>③ 重置绑定</h3>
+              <p>长按卡片上的 <b>上键 5 秒</b>，卡片会打开 30 秒的重置窗口；在这 30 秒内回到本页重新绑定即可。积分和宠物会保留，只清空家长密码与槽位。</p>
+            </div>
+
+            <div class="card help-card">
+              <h3>常见问题</h3>
+              <dl class="faq">
+                <dt>为什么找不到蓝牙？</dt>
+                <dd>只支持安卓 Chrome / Edge 等实现了 Web Bluetooth 的浏览器。iPhone 的 Safari 不支持，请使用家长 App。</dd>
+                <dt>提示「未授权」或搜不到卡片？</dt>
+                <dd>确认卡片已开机、靠近手机，并允许浏览器使用蓝牙。安卓还需打开系统定位开关（系统扫描蓝牙的前提）。</dd>
+                <dt>换手机后加分显示「家长4」？</dt>
+                <dd>每台手机首次连接会登记一个新槽位（最多 8 位家长），在「你的称呼」里填「妈妈」等称呼即可。</dd>
+                <dt>明细里的「待同步」是什么？</dt>
+                <dd>网络或蓝牙中断时先把记录存在本机，重连后会用同一个 client_seq 幂等补写，不会重复加分。</dd>
+              </dl>
+            </div>
+
+            <button id="btn-disconnect" class="btn btn-ghost btn-block" type="button">断开当前卡片</button>
+            <button id="btn-back-connect" class="btn btn-primary btn-block" type="button" hidden>返回连接页</button>
+            <p class="footnote">AI Passport · 儿童积分卡 · 网页版</p>
+          </section>
+        </main>
+
+        <nav class="tabbar" id="tabbar" aria-label="主导航">
+          <button class="tab is-active" type="button" data-nav="home">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>
+            <span>首页</span>
+          </button>
+          <button class="tab" type="button" data-nav="add">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>
+            <span>加分</span>
+          </button>
+          <button class="tab" type="button" data-nav="history">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
+            <span>明细</span>
+          </button>
+          <button class="tab" type="button" data-nav="pets">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="2.4"/><circle cx="16" cy="8" r="2.4"/><circle cx="6" cy="14" r="2.2"/><circle cx="18" cy="14" r="2.2"/><path d="M12 12c3 0 5 2 5 4.2 0 1.6-1.3 2.8-3 2.4-1.4-.3-2.6-.3-4 0-1.7.4-3-.8-3-2.4C7 14 9 12 12 12z"/></svg>
+            <span>宠物</span>
+          </button>
+          <button class="tab" type="button" data-nav="help">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.3"/><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"/></svg>
+            <span>帮助</span>
+          </button>
+        </nav>
+      </section>
+
+      <!-- 仓库宠物写入卡上槽位选择 -->
+      <div id="slot-picker" class="sheet-mask" hidden>
+        <div class="sheet card" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+          <h3 id="picker-title">放入卡上第几槽？</h3>
+          <p id="picker-pet-name" class="hint"></p>
+          <div id="picker-slots" class="picker-slots"></div>
+          <button class="btn btn-ghost btn-block" type="button" data-action="close-picker">取消</button>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

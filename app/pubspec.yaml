@@ -1,0 +1,43 @@
+name: points_pet_card
+description: "AI Passport 儿童积分卡 · 家长端 App"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.6.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # BLE GATT 客户端（锁 5.6.0，兼容 Dart 3.6.2）
+  flutter_reactive_ble: 5.6.0
+  # NFC 读写，3.x 内置 Ndef
+  nfc_manager: 3.5.1
+  # 本地偏好设置（锁 2.5.3）
+  shared_preferences: 2.5.3
+  # 选择微信/文件里收到的 .pet 包（锁 6.2.1，兼容 Dart 3.6.2）
+  file_picker: 6.2.1
+  # 系统分享：宠物包、明细 CSV（锁 7.2.2）
+  share_plus: 7.2.2
+  # 调起系统邮件 App（意见反馈 mailto），锁 6.3.2 兼容 Flutter 3.27 / Dart 3.6.2
+  url_launcher: 6.3.2
+  # 临时目录读写待分享文件（锁 2.1.5）
+  path_provider: 2.1.5
+  cryptography: 2.9.0
+
+# reactive_ble_mobile 5.6.0 要求 Dart 3.11+（本机 Dart 3.6.2 无法解析），
+# 其 Dart 侧实现与 5.4.1 一致（5.6.0 仅调整 Kotlin/AGP 构建脚本），故固定 5.4.1。
+dependency_overrides:
+  reactive_ble_mobile: 5.4.1
+  reactive_ble_platform_interface: 5.4.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/pets/
