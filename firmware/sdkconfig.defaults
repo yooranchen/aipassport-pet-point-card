@@ -24,8 +24,10 @@ CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_20=y
 CONFIG_LV_FONT_MONTSERRAT_28=y
 # LVGL 内置 malloc 池大小(KB)。它是独立静态区、不与系统堆共享,配大了会白白占用 RAM。
-# 本 demo UI 简单,24KB 足够;若自建复杂界面出现绘制卡死/看门狗,调大此值。
-CONFIG_LV_MEM_SIZE_KILOBYTES=24
+# 本 demo UI 简单,原有 24KB;新增扫码下载页的 QR 画布(145×145 I1≈2.7KB),调到 32KB 留余量。
+CONFIG_LV_MEM_SIZE_KILOBYTES=32
+# 菜单「下载 App」页用 LVGL 内置 QR 码控件直接生成蒲公英安装页二维码。
+CONFIG_LV_USE_QRCODE=y
 
 # --- 系统 ---
 CONFIG_FREERTOS_HZ=1000

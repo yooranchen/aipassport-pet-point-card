@@ -27,6 +27,9 @@ static const char *TAG = "points_app";
 #define APP_ANIM_IDLE_MS 350U
 #define APP_ANIM_FAST_MS 150U
 #define APP_CELEBRATE_MS 1400U
+// 蒲公英公测安装页;卡片菜单「下载 App」页直接生成该 URL 的二维码。
+#define APP_DOWNLOAD_URL "https://www.pgyer.com/aijifenka"
+#define MENU_ITEM_COUNT 5U
 
 typedef enum {
     SCREEN_MAIN = 0,
@@ -35,6 +38,7 @@ typedef enum {
     SCREEN_MENU,
     SCREEN_INFO,
     SCREEN_PET,
+    SCREEN_APP,
 } screen_t;
 
 typedef struct {
@@ -432,7 +436,7 @@ static void refresh_hint(void)
     } else if (s_ble_linked) {
         snprintf(line, sizeof(line), "手机已连接 请用手机操作");
     } else {
-        snprintf(line, sizeof(line), "上下键:明细  确定:宠物");
+        snprintf(line, sizeof(line), "上下:明细  确定:宠物  长按:菜单");
     }
     points_view_set_hint(line);
 }
@@ -629,9 +633,9 @@ static void refresh_screen(void)
     case SCREEN_MENU: {
         char feed[24];
         snprintf(feed, sizeof(feed), "喂食  -%u分", (unsigned)points_model_feed_cost(&s_model));
-        const char *items[4] = { feed, "积分流水", "卡资料", "返回" };
+        const char *items[MENU_ITEM_COUNT] = { feed, "积分流水", "卡资料", "下载 App", "返回" };
         points_view_set_list_title("菜单");
-        points_view_set_list_rows(items, 4, s_list_sel);
+        points_view_set_list_rows(items, MENU_ITEM_COUNT, s_list_sel);
         points_view_set_list_hint("UP/DOWN 选 · OK 确定");
         points_view_show_list();
         break;
@@ -658,6 +662,11 @@ static void refresh_screen(void)
     case SCREEN_PET:
         refresh_pet_page();
         points_view_show_pet();
+        break;
+    case SCREEN_APP:
+        points_view_set_list_hint("手机扫码下载 · OK 返回");
+        points_view_set_app_qr(APP_DOWNLOAD_URL);
+        points_view_show_app();
         break;
     default:
         break;
@@ -924,11 +933,12 @@ static void handle_click(bsp_btn_t btn)
     }
 
     case SCREEN_MENU:
+        if (s_list_sel >= MENU_ITEM_COUNT) s_list_sel = 0;
         if (btn == BSP_BTN_UP) {
-            s_list_sel = (uint8_t)((s_list_sel + 3U) & 0x03U);
+            s_list_sel = (uint8_t)((s_list_sel + MENU_ITEM_COUNT - 1U) % MENU_ITEM_COUNT);
             refresh_screen();
         } else if (btn == BSP_BTN_DOWN) {
-            s_list_sel = (uint8_t)((s_list_sel + 1U) & 0x03U);
+            s_list_sel = (uint8_t)((s_list_sel + 1U) % MENU_ITEM_COUNT);
             refresh_screen();
         } else if (s_list_sel == 0) {
             s_screen = SCREEN_MAIN;
@@ -940,6 +950,9 @@ static void handle_click(bsp_btn_t btn)
         } else if (s_list_sel == 2) {
             s_screen = SCREEN_INFO;
             refresh_screen();
+        } else if (s_list_sel == 3) {
+            s_screen = SCREEN_APP;
+            refresh_screen();
         } else {
             s_screen = SCREEN_MAIN;
             refresh_screen();
@@ -949,6 +962,13 @@ static void handle_click(bsp_btn_t btn)
     case SCREEN_INFO:
         s_screen = SCREEN_MAIN;
         refresh_screen();
+        break;
+
+    case SCREEN_APP:
+        if (btn == BSP_BTN_OK) {
+            s_screen = SCREEN_MENU;
+            refresh_screen();
+        }
         break;
 
     default:

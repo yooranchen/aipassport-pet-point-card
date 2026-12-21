@@ -63,11 +63,25 @@
 
 #define TITLE_MAX_W     187
 
+// 扫码下载页:整块纸面面板(与列表/资料页同一视觉语言)。
+// 面板内容区 = 220-6(描边)-14(pad) = 200 宽 × 216-6-14 = 196 高。
+// 145 = 29 模块(URL 为 31 B,ECC M 下是 QR v3) × 5 px 整数倍;
+// 外面再垫 156×156 纯白底并留出纸面边距,扫码静区足够。
+#define APP_PANEL_X     10
+#define APP_PANEL_Y     52
+#define APP_PANEL_W     220
+#define APP_PANEL_H     216
+#define APP_QR_SIZE     145
+#define APP_QR_X        27
+#define APP_QR_Y        25
+
 static lv_obj_t *s_screen;
 static lv_obj_t *s_main;
 static lv_obj_t *s_list;
 static lv_obj_t *s_info;
 static lv_obj_t *s_pet_page;
+static lv_obj_t *s_app_page;
+static lv_obj_t *s_app_qr;
 
 static lv_obj_t *s_title_label;
 static lv_obj_t *s_pet_img;
@@ -341,6 +355,31 @@ void points_view_init(void)
     lv_obj_set_style_text_align(pet_hint, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_line_space(pet_hint, 4, 0);
 
+    // --- 扫码下载 App 页(菜单「下载 App」进入) ---
+    s_app_page = ui_pixel_panel_create(s_screen, APP_PANEL_X, APP_PANEL_Y,
+                                       APP_PANEL_W, APP_PANEL_H, UI_PAPER);
+    lv_obj_t *app_title = ui_pixel_label(s_app_page, "扫码下载家长端 App",
+                                         VPET_FONT, UI_INK);
+    lv_obj_set_pos(app_title, 0, 0);
+    lv_obj_set_width(app_title, APP_PANEL_W - 20);
+    lv_obj_set_style_text_align(app_title, LV_TEXT_ALIGN_CENTER, 0);
+
+    // 纯白静区底,避免纸面色略微影响部分扫码器识别。
+    ui_pixel_rect(s_app_page, 22, 20, 156, 156, 0xFFFFFF);
+
+    s_app_qr = lv_qrcode_create(s_app_page);
+    lv_qrcode_set_size(s_app_qr, APP_QR_SIZE);
+    lv_qrcode_set_dark_color(s_app_qr, lv_color_black());
+    lv_qrcode_set_light_color(s_app_qr, lv_color_white());
+    lv_qrcode_set_quiet_zone(s_app_qr, false);   // 白底 + 纸面边距已提供静区
+    lv_obj_set_pos(s_app_qr, APP_QR_X, APP_QR_Y);
+
+    lv_obj_t *app_url = ui_pixel_label(s_app_page, "pgyer.com/aijifenka",
+                                       VPET_FONT, UI_HINT);
+    lv_obj_set_pos(app_url, 0, 176);
+    lv_obj_set_width(app_url, APP_PANEL_W - 20);
+    lv_obj_set_style_text_align(app_url, LV_TEXT_ALIGN_CENTER, 0);
+
     // --- 浮层 ---
     s_toast_panel = ui_pixel_panel_create(s_screen, 24, 116, 192, 46, UI_PAPER);
     s_toast_label = ui_pixel_label(s_toast_panel, "", VPET_FONT, UI_INK);
@@ -369,6 +408,7 @@ void points_view_init(void)
     lv_obj_add_flag(s_list_hint, LV_OBJ_FLAG_HIDDEN);
     ui_pixel_panel_set_hidden(s_info, true);
     ui_pixel_panel_set_hidden(s_pet_page, true);
+    ui_pixel_panel_set_hidden(s_app_page, true);
 
     lv_screen_load(s_screen);
 }
@@ -380,6 +420,7 @@ void points_view_show_main(void)
     lv_obj_add_flag(s_list_hint, LV_OBJ_FLAG_HIDDEN);
     ui_pixel_panel_set_hidden(s_info, true);
     ui_pixel_panel_set_hidden(s_pet_page, true);
+    ui_pixel_panel_set_hidden(s_app_page, true);
 }
 
 void points_view_show_list(void)
@@ -389,6 +430,7 @@ void points_view_show_list(void)
     lv_obj_remove_flag(s_list_hint, LV_OBJ_FLAG_HIDDEN);
     ui_pixel_panel_set_hidden(s_info, true);
     ui_pixel_panel_set_hidden(s_pet_page, true);
+    ui_pixel_panel_set_hidden(s_app_page, true);
 }
 
 void points_view_show_info(void)
@@ -398,6 +440,7 @@ void points_view_show_info(void)
     lv_obj_add_flag(s_list_hint, LV_OBJ_FLAG_HIDDEN);
     ui_pixel_panel_set_hidden(s_info, false);
     ui_pixel_panel_set_hidden(s_pet_page, true);
+    ui_pixel_panel_set_hidden(s_app_page, true);
 }
 
 void points_view_show_pet(void)
@@ -408,6 +451,24 @@ void points_view_show_pet(void)
     ui_pixel_panel_set_hidden(s_info, true);
     // 面板阴影是兄弟节点,必须走 set_hidden,否则阴影残留遮屏。
     ui_pixel_panel_set_hidden(s_pet_page, false);
+    ui_pixel_panel_set_hidden(s_app_page, true);
+}
+
+void points_view_show_app(void)
+{
+    lv_obj_add_flag(s_main, LV_OBJ_FLAG_HIDDEN);
+    ui_pixel_panel_set_hidden(s_list, true);
+    ui_pixel_panel_set_hidden(s_info, true);
+    ui_pixel_panel_set_hidden(s_pet_page, true);
+    ui_pixel_panel_set_hidden(s_app_page, false);
+    // 底部提示复用 list_hint(二维码页需要「OK 返回」提示)。
+    lv_obj_remove_flag(s_list_hint, LV_OBJ_FLAG_HIDDEN);
+}
+
+void points_view_set_app_qr(const char *url)
+{
+    if (s_app_qr == NULL || url == NULL) return;
+    lv_qrcode_set_data(s_app_qr, url);
 }
 
 uint16_t *points_view_pet_buffer(void)

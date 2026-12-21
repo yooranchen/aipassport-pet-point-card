@@ -63,6 +63,7 @@ void main() {
     expect(find.text('欢迎使用 AI积分卡'), findsOneWidget);
     expect(find.text(AppContact.developerLabel), findsOneWidget);
     expect(find.text(AppContact.feedbackEmail), findsOneWidget);
+    expect(find.text(AppContact.pgyerLabel), findsNothing);
     expect(find.text(AppContact.githubLabel), findsOneWidget);
     final emailValue = tester.widget<Text>(
       find.descendant(
@@ -144,6 +145,7 @@ void main() {
     expect(find.text('关于 AI积分卡'), findsOneWidget);
     expect(find.text(AppContact.developerLabel), findsOneWidget);
     expect(find.text(AppContact.feedbackEmail), findsOneWidget);
+    expect(find.text(AppContact.pgyerLabel), findsOneWidget);
     expect(find.text(AppContact.githubLabel), findsOneWidget);
 
     await tester.tap(find.text('隐私政策'));
@@ -185,5 +187,39 @@ void main() {
     await tester.pump();
 
     expect(opened, <Uri>[Uri.parse(AppContact.githubUrl)]);
+  });
+
+  testWidgets('点击蒲公英下载行会跳转到蒲公英安装页', (tester) async {
+    final opened = <Uri>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: AppContactBlock(
+            showPgyerDownload: true,
+            launcher: (uri) async {
+              opened.add(uri);
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+
+    final pgyer = find.byKey(const ValueKey<String>('contact-pgyer-row'));
+    final pgyerText = tester.widget<Text>(
+      find.descendant(
+        of: pgyer,
+        matching: find.text(AppContact.pgyerLabel),
+      ),
+    );
+    expect(pgyerText.style?.decoration, TextDecoration.underline);
+
+    await tester.tap(pgyer);
+    await tester.pump();
+
+    expect(opened, <Uri>[Uri.parse(AppContact.pgyerUrl)]);
+    expect(AppContact.pgyerUrl, 'https://www.pgyer.com/aijifenka');
   });
 }

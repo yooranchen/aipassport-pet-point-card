@@ -5,7 +5,7 @@ import '../../theme/app_theme.dart';
 import '../pages/privacy_policy_page.dart';
 import 'app_contact_block.dart';
 
-/// 关于弹窗：展示版本、个人开发者、公开邮箱和 GitHub。
+/// 关于弹窗：展示版本、个人开发者、公开邮箱、蒲公英下载和 GitHub。
 Future<void> showAppAboutDialog(
   BuildContext context, {
   ExternalUriLauncher? launcher,
@@ -61,7 +61,7 @@ Future<void> showAppAboutDialog(
               ),
             ),
             const SizedBox(height: 12),
-            AppContactBlock(launcher: launcher),
+            AppContactBlock(launcher: launcher, showPgyerDownload: true),
           ],
         ),
         actions: <Widget>[

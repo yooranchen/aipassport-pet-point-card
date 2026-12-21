@@ -19,6 +19,12 @@ class AppContact {
   static const String githubLabel =
       'github.com/yooranchen/aipassport-pet-point-card';
 
+  /// 安卓安装包蒲公英下载页（公测）。
+  static const String pgyerUrl = 'https://www.pgyer.com/aijifenka';
+
+  /// 关于弹窗中展示的蒲公英下载文本。
+  static const String pgyerLabel = 'pgyer.com/aijifenka';
+
   /// 设置面板「关于」与反馈邮件正文里展示的版本信息。
   static const String versionLabel = '积分卡家长端 v1.0 · 协议 v1';
 }

@@ -19,6 +19,9 @@ void points_view_show_main(void);
 void points_view_show_list(void);
 void points_view_show_info(void);
 void points_view_show_pet(void);
+// 扫码下载页:展示蒲公英安装页二维码与短链。
+void points_view_show_app(void);
+void points_view_set_app_qr(const char *url);
 
 // 左上角标题(空串/NULL 由调用方决定是否回退,这里直接显示传入文本)。
 void points_view_set_title(const char *title);

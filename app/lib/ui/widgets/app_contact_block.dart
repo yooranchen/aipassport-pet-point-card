@@ -11,11 +11,16 @@ typedef ExternalUriLauncher = Future<bool> Function(Uri uri);
 Future<bool> launchExternalUri(Uri uri) =>
     launchUrl(uri, mode: LaunchMode.externalApplication);
 
-/// 对外公开的联系信息块，仅展示邮箱与 GitHub。
+/// 对外公开的联系信息块，默认展示邮箱与 GitHub，可选展示蒲公英下载入口。
 class AppContactBlock extends StatelessWidget {
-  const AppContactBlock({super.key, this.launcher});
+  const AppContactBlock({
+    super.key,
+    this.launcher,
+    this.showPgyerDownload = false,
+  });
 
   final ExternalUriLauncher? launcher;
+  final bool showPgyerDownload;
 
   Future<void> _open(
     BuildContext context, {
@@ -60,6 +65,21 @@ class AppContactBlock extends StatelessWidget {
               fallback: AppContact.feedbackEmail,
             ),
           ),
+          if (showPgyerDownload) ...<Widget>[
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            _ContactRow(
+              key: const ValueKey<String>('contact-pgyer-row'),
+              icon: Icons.download_rounded,
+              label: '蒲公英下载',
+              value: AppContact.pgyerLabel,
+              isLink: true,
+              onTap: () => _open(
+                context,
+                uri: Uri.parse(AppContact.pgyerUrl),
+                fallback: AppContact.pgyerUrl,
+              ),
+            ),
+          ],
           const Divider(height: 1, indent: 16, endIndent: 16),
           _ContactRow(
             key: const ValueKey<String>('contact-github-row'),

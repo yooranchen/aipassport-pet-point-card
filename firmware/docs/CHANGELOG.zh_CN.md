@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- 固件新增 **App 下载入口**：卡片菜单加入「下载 App」项，进入后显示 LVGL 实时生成的蒲公英安装页二维码（`https://www.pgyer.com/aijifenka`），附短链与「OK 返回」提示；`sdkconfig.defaults` 启用 `CONFIG_LV_USE_QRCODE`；主页底部提示改为显示「长按:菜单」，让菜单入口更明确。同时更新社区上架文案与操作说明，明确要求先安装安卓家长端 App 再配合卡片使用。
+
 - 扩充内置 16 px 中文字库：在原有源码字符串子集之外，合并《通用规范汉字表》BMP 字集的 7909 字（`tools/vpet_font_charset.txt`，由 `tools/build_vpet_font.py` 生成），家长自定义的卡片标题（含常见姓名用字，如「小明的记分牌」）不再显示方框。生成脚本新增 LVGL 默认 20 位 `bitmap_index`（位图上限 1 MB）与 16 位稀疏 cmap 码位跨度校验，超限直接报错。App 镜像增加约 1 MB，3 MB factory 分区仍余 27%。新增主机回归测试 `tests/test_vpet_font.py`（接入 `tools/validate.sh --static`），校验字集每个码位都有字形、有 Pillow 与 Noto Sans SC 时生成结果与仓库字库一致，以及 LVGL 20 位位图与 16 位 cmap 上限。
 
 - 加固持久化与上传一致性：`PET_DELETE`(0x14) 改为先清空引用该宠物的非出战宠物册槽并落盘，再删除宠物资源（书册落盘失败回状态 `7` 且不删资源；资源删除失败尽力写回旧册补偿）；BLE 触发的书册写路径（`0x07`/`0x16`/`0x18`/恢复提交）改为先快照并同步落盘，失败整体回滚并回状态 `7`，不再内存/状态已变却回 OK；同步宠物册写入与异步 `save_task` 用书册互斥锁串行化，旧 pending 不再覆盖更新册；`PET_COMMIT` 显式校验 APET `payload_len` 上限（防 u32 溢出/越界读），结构自检失败且擦除也失败时清零槽头使其失效；App/Mock 对齐 BIND 重复绑定、AUTH 异常后刷新 STATE 及 11 字节 AUTH flags 解析。
