@@ -8,6 +8,16 @@
 - `docs/CONTRACT.md`：固件、App 与网页版的 BLE / 存储 / `.pet` / 恢复指令对接契约
 - `docs/NFC-PLAN.md`：NFC 碰一碰与唤起方案说明
 
+## 界面预览
+
+![AI 积分卡主图](docs/images/cover.jpg)
+
+![卡片屏幕与设备按键](docs/images/card-screen.jpg)
+
+| App 首页 | 写入内置宠物 | 碰一碰唤起 |
+| --- | --- | --- |
+| ![App 首页](docs/images/app-home.jpg) | ![写入内置宠物](docs/images/app-pet-pack.jpg) | ![碰一碰唤起](docs/images/app-nfc.jpg) |
+
 ## 直接使用
 
 - **安卓正式签名包**（主流手机 arm64）：安装页 <https://www.pgyer.com/aijifenka>
