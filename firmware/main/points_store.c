@@ -31,10 +31,17 @@ typedef char points_store_slot_fits[(sizeof(points_slot_t) <= POINTS_STORE_SLOT_
 static QueueHandle_t s_queue;
 static uint32_t s_sequence;
 static bool s_ready;
+// 异步任务已出队但尚未 commit 完时仍为 true;flush 必须等到这一步结束,
+// 不能只看队列为空就允许深睡。
+static volatile bool s_save_busy;
 // 宠物册快照:主存档和宠物册必须按同一顺序落盘,否则掉电后可能出现
 // "积分没扣、宠物却长大了"(册先写)或"扣了分、进度没长"(档先写)。
 static points_pet_book_t s_pending_book;
 static bool s_pending_book_valid;
+// 最近一次异步保存的状态；写入失败后保留，供 points_store_flush() 在深睡前重试。
+// 与 s_pending_book 一样只由 s_book_mutex 保护。
+static points_state_t s_retry_state;
+static bool s_retry_state_valid;
 // 宠物册写入串行化:同步 points_store_save_book() 与 save_task 的
 // 「取 pending + 清标志 + nvs_set_blob/commit」必须互斥,否则 save_task
 // 先取出旧 pending,随后同步写入更新册,旧 pending 提交时会把新册覆盖。
@@ -300,6 +307,7 @@ static void save_task(void *context)
         // 与同步 points_store_save_book() 串行化,旧 pending 不会晚于新册落盘。
         points_pet_book_t book;
         bool has_book;
+        bool book_ok = true;
         book_lock();
         has_book = s_pending_book_valid;
         if (has_book) {
@@ -309,11 +317,24 @@ static void save_task(void *context)
                 // NVS 瞬时失败:恢复 pending 标志(持锁期间 s_pending_book
                 // 未被改写,仍是这份 book),让下一次 save_task/同步写重试。
                 s_pending_book_valid = true;
+                book_ok = false;
                 ESP_LOGW(TAG, "book save failed in save_task, keep pending for retry");
             }
         }
         book_unlock();
-        write_slot(&pending, ++s_sequence);
+        bool slot_ok = write_slot(&pending, ++s_sequence);
+        // 与 save_async 的入队共用 book_lock:只有队列真空且没有新请求时才结束忙碌态。
+        book_lock();
+        if (uxQueueMessagesWaiting(s_queue) == 0) {
+            s_save_busy = false;
+            if (book_ok && slot_ok) {
+                s_retry_state_valid = false;
+            } else {
+                s_retry_state = pending;
+                s_retry_state_valid = true;
+            }
+        }
+        book_unlock();
     }
 }
 
@@ -330,20 +351,46 @@ void points_store_save_async(const points_model_t *model)
             return;
         }
     }
-    // 队列深度 1:满了就覆盖,避免堆积写放大
+    // 队列深度 1:满了就覆盖,避免堆积写放大。busy/入队与 save_task 收尾
+    // 共用 book_lock,flush 因而不会在“刚出队、还没开始写”的窗口误判为空闲。
+    book_lock();
+    s_retry_state = model->state;
+    s_retry_state_valid = true;
+    s_save_busy = true;
     if (xQueueSend(s_queue, &model->state, 0) != pdTRUE) {
         xQueueOverwrite(s_queue, &model->state);
     }
+    book_unlock();
 }
 
 bool points_store_flush(uint32_t timeout_ms)
 {
     if (s_queue == NULL) return true;
     TickType_t deadline = xTaskGetTickCount() + pdMS_TO_TICKS(timeout_ms);
-    while (uxQueueMessagesWaiting(s_queue) > 0) {
+    bool retried_unsaved = false;
+    for (;;) {
+        book_lock();
+        bool idle = uxQueueMessagesWaiting(s_queue) == 0 && !s_save_busy;
+        if (idle && s_retry_state_valid && !retried_unsaved) {
+            // 第一次 flush 检查到上次写入失败时补发一次重试；仍失败则直接返回，
+            // 由上层延后重试，避免在 NVS 持续故障时空转写 Flash。
+            s_save_busy = true;
+            if (xQueueSend(s_queue, &s_retry_state, 0) != pdTRUE) {
+                xQueueOverwrite(s_queue, &s_retry_state);
+            }
+            retried_unsaved = true;
+            idle = false;
+        } else if (idle && s_pending_book_valid && !s_retry_state_valid) {
+            book_unlock();
+            ESP_LOGE(TAG, "book pending without retry state");
+            return false;
+        } else if (idle && s_retry_state_valid) {
+            book_unlock();
+            return false;
+        }
+        book_unlock();
+        if (idle) return true;
         if (xTaskGetTickCount() > deadline) return false;
         vTaskDelay(pdMS_TO_TICKS(5));
     }
-    vTaskDelay(pdMS_TO_TICKS(5));   // 让在写的那一槽落地
-    return true;
 }

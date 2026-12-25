@@ -166,7 +166,7 @@ void main() {
       // 104 已在 2 号槽，这里补一只未上卡的 105 用于覆盖 1 号槽。
       await uploadPet(card, 105, PetElement.frost);
 
-      // 1 号槽是 102 蛋（温暖 45），切过去喂 3 次（+15）。
+      // 1 号槽是 102 蛋（温暖 20），切过去喂 3 次（+15）。
       await card.control(ControlOp.petBookSetActive, <int>[1]);
       for (var i = 0; i < 3; i++) {
         await card.control(
@@ -177,7 +177,7 @@ void main() {
       final slot1 = PetBookSlot.fromBytes(
         (await card.control(ControlOp.petBookGet, <int>[1])).data,
       );
-      expect(slot1.warmth, 60);
+      expect(slot1.warmth, 35);
 
       // 切回 0 号槽，幼体成长值仍是种子里的 20。
       await card.control(ControlOp.petBookSetActive, <int>[0]);
@@ -208,7 +208,7 @@ void main() {
 
     test('同一 pet_id 不能重复占用其他槽；写回原槽允许；清空后可写入其他槽', () async {
       final card = await seededCard();
-      // 种子：0 号槽 101、1 号槽 102（温暖 45）、2 号槽 104、3 号槽空。
+      // 种子：0 号槽 101、1 号槽 102（温暖 20）、2 号槽 104、3 号槽空。
       final dupEmpty = await card.control(
         ControlOp.petBookSetSlot,
         (ByteWriter()
@@ -436,7 +436,7 @@ void main() {
       expect(first.active, isTrue);
       expect(first.petId, 101);
       expect(first.stage, PetStage.baby);
-      expect(first.warmth, 100);
+      expect(first.warmth, 50);
       expect(first.growthXp, 20);
 
       final empty = await controller.fetchPetBookSlot(3);

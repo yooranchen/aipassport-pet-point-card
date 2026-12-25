@@ -307,13 +307,14 @@ export function feedXp(stage) {
 
 /**
  * 该阶段进化所需累计经验。
- * 蛋／幼体／成长体各 100：每段 20 次 × 5 分，养满三段共 300 分。
+ * 蛋／幼体／成长体分别为 50／100／150：每段 10／20／30 次 × 5 分，
+ * 养满三段共 300 分。
  */
 export function stageGoal(stage) {
-  if (stage === 0) return 100; // 蛋：温暖 0..100，20 次
+  if (stage === 0) return 50; // 蛋：温暖 0..50，10 次
   if (stage === 1) return 100; // 幼体：温暖 0..100，20 次
-  if (stage === 2) return 100; // 成长体：成长 0..100，20 次
-  return 100;
+  if (stage === 2) return 150; // 成长体：成长 0..150，30 次
+  return 0;
 }
 
 // ------------------------------------------------------------------ 卡片标题
@@ -687,7 +688,7 @@ export class PetBookSlot {
 
   /**
    * 当前阶段的进度值：只有蛋(stage 0)看 warmth，幼体/成长体都用 growth_xp。
-   * 固件破壳后会把 warmth 固定为 100，若幼体也读 warmth 会永远显示 100%。
+   * 固件破壳后会把 warmth 固定为 50，若幼体也读 warmth 会停在满蛋进度。
    */
   get progressValue() {
     return this.stage === 0 ? this.warmth : this.growthXp;
@@ -705,11 +706,11 @@ export class PetBookSlot {
     return Math.min(1, Math.max(0, this.progressValue / goal));
   }
 
-  /** 宠物页卡片上的进度文案：蛋显示百分比，幼体/成长体显示 x / goal。 */
+  /** 宠物页卡片上的进度文案：各阶段统一显示原始进度 / 目标。 */
   get progressText() {
     if (!this.used) return '';
     if (this.stage >= 3) return '已养满';
-    if (this.stage === 0) return `温暖 ${Math.round(this.progressRatio * 100)}%`;
+    if (this.stage === 0) return `温暖 ${this.warmth} / ${this.progressGoal}`;
     return `成长 ${this.growthXp} / ${this.progressGoal}`;
   }
 }

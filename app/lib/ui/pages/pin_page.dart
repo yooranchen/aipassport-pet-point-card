@@ -4,6 +4,7 @@ import '../../services/card_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/pin_keypad.dart';
 import '../widgets/primary_button.dart';
+import '../widgets/root_back_scope.dart';
 import 'home_shell.dart';
 import 'nfc_page.dart';
 
@@ -34,6 +35,10 @@ class _PinPageState extends State<PinPage> {
   String? _message;
 
   bool get _isSetup => !(widget.controller.cardState?.isBound ?? false);
+
+  /// 首次开卡绑定，或换新手机首次连接已绑定的卡片时，展示「你是宝宝的」身份选择。
+  bool get _showNameChips =>
+      (_isSetup || widget.controller.needsCardRegistration) && !_confirming;
 
   @override
   void initState() {
@@ -86,9 +91,10 @@ class _PinPageState extends State<PinPage> {
     }
 
     setState(() => _submitting = true);
+    final shouldSendName = _isSetup || widget.controller.needsCardRegistration;
     final ok = await widget.controller.authenticate(
       _pin,
-      name: _isSetup ? _name : null,
+      name: shouldSendName ? _name : null,
     );
     if (!mounted) return;
     setState(() => _submitting = false);
@@ -157,6 +163,15 @@ class _PinPageState extends State<PinPage> {
               final ok = await widget.controller.resetBind();
               if (!dialogContext.mounted) return;
               Navigator.of(dialogContext).pop();
+              if (ok && mounted) {
+                setState(() {
+                  _pin = '';
+                  _firstPin = '';
+                  _confirming = false;
+                  _error = false;
+                  _message = null;
+                });
+              }
               final message = ok
                   ? '重置成功，请重新设置家长密码'
                   : '重置未成功：${widget.controller.lastError ?? '请先长按卡片「上」键 5 秒'}';
@@ -172,12 +187,20 @@ class _PinPageState extends State<PinPage> {
   @override
   Widget build(BuildContext context) {
     final setup = _isSetup;
+    final showChips = _showNameChips;
+    final needsReg = !setup && widget.controller.needsCardRegistration;
     final title = setup ? (_confirming ? '确认家长密码' : '设置家长密码') : '输入家长密码';
-    final subtitle = setup ? '4 位数字密码，防止孩子或他人随意加分' : '解锁后即可为宝宝加分、兑换与喂养';
+    final subtitle = setup
+        ? '4 位数字密码，防止孩子或他人随意加分'
+        : needsReg
+            ? '选好身份并输入卡片密码，为本机分配独立家长记录'
+            : '解锁后即可为宝宝加分、兑换与喂养';
 
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      body: SafeArea(
+    return RootBackScope(
+      controller: widget.controller,
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: SafeArea(
         child: Column(
           children: <Widget>[
             PageHeader(
@@ -193,17 +216,17 @@ class _PinPageState extends State<PinPage> {
                 style: AppTheme.hint,
               ),
             ),
-            const SizedBox(height: 26),
-            if (setup && !_confirming) ...<Widget>[
+            SizedBox(height: showChips ? 14 : 26),
+            if (showChips) ...<Widget>[
               _NameChips(
                 names: _names,
                 selected: _name,
                 onSelected: (name) => setState(() => _name = name),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
             ],
             PinDots(length: _pin.length, error: _error),
-            const SizedBox(height: 14),
+            SizedBox(height: showChips ? 10 : 14),
             SizedBox(
               height: 20,
               child: _message == null
@@ -216,11 +239,11 @@ class _PinPageState extends State<PinPage> {
                       ),
                     ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: showChips ? 10 : 18),
             Expanded(
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 20),
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
                 decoration: const BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
@@ -236,6 +259,9 @@ class _PinPageState extends State<PinPage> {
                     const Spacer(),
                     if (!setup)
                       TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
                         onPressed: _showForgot,
                         child: const Text(
                           '忘记密码？',
@@ -262,6 +288,7 @@ class _PinPageState extends State<PinPage> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

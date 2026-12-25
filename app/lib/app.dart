@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'core/nfc_launch.dart';
@@ -21,7 +23,7 @@ class PointsApp extends StatefulWidget {
   State<PointsApp> createState() => _PointsAppState();
 }
 
-class _PointsAppState extends State<PointsApp> {
+class _PointsAppState extends State<PointsApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   late final CardController _controller = CardController(prefs: widget.prefs);
   late bool _consentGranted;
@@ -31,6 +33,7 @@ class _PointsAppState extends State<PointsApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _consentGranted = widget.prefs.hasPrivacyConsent;
     NfcUriService.listen(_handleLaunch);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -151,7 +154,15 @@ class _PointsAppState extends State<PointsApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached) {
+      unawaited(_controller.disconnect());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }

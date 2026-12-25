@@ -96,6 +96,7 @@ static lv_obj_t *s_hint_label;
 
 static lv_obj_t *s_bat_body;
 static lv_obj_t *s_bat_fill;
+static lv_obj_t *s_bat_charging;
 
 static lv_obj_t *s_capsule;
 static lv_obj_t *s_event_label;
@@ -179,6 +180,8 @@ static void build_dashed_frame(lv_obj_t *parent)
     ui_pixel_rect(parent, 217, SEP_Y, 3, 3, UI_DASH);
 }
 
+static void draw_battery_bolt(lv_event_t *e);
+
 static void build_battery(lv_obj_t *parent)
 {
     // 右上角电池:2px 深棕描边 + 右侧小凸点 + 内部电量填充。
@@ -195,6 +198,68 @@ static void build_battery(lv_obj_t *parent)
     ui_pixel_rect(parent, 226, 15, 2, 6, UI_INK);  // 电池正极凸点
 
     s_bat_fill = ui_pixel_rect(s_bat_body, 2, 2, 20, 8, UI_BATTERY);
+
+    // 充电图标:透明容器 + 绘制回调,避免为了 5 段像素块创建多组 LVGL 对象。
+    s_bat_charging = lv_obj_create(s_bat_body);
+    lv_obj_remove_flag(s_bat_charging, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(s_bat_charging, 9, 10);
+    lv_obj_center(s_bat_charging);
+    lv_obj_set_style_bg_opa(s_bat_charging, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(s_bat_charging, 0, 0);
+    lv_obj_set_style_pad_all(s_bat_charging, 0, 0);
+    lv_obj_add_event_cb(s_bat_charging, draw_battery_bolt, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_flag(s_bat_charging, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void draw_battery_bolt(lv_event_t *e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_DRAW_MAIN) return;
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    if (layer == NULL) return;
+
+    static const lv_area_t segments[] = {
+        { 3, 0, 5, 2 },
+        { 1, 2, 4, 3 },
+        { 2, 4, 6, 5 },
+        { 4, 5, 6, 7 },
+        { 1, 7, 3, 8 },
+    };
+    lv_area_t coords;
+    lv_obj_get_coords(obj, &coords);
+
+    lv_draw_rect_dsc_t shadow;
+    lv_draw_rect_dsc_init(&shadow);
+    shadow.bg_color = lv_color_hex(UI_INK);
+    shadow.bg_opa = LV_OPA_COVER;
+    shadow.border_width = 0;
+    shadow.radius = 0;
+
+    lv_draw_rect_dsc_t bolt;
+    lv_draw_rect_dsc_init(&bolt);
+    bolt.bg_color = lv_color_hex(UI_STAR);
+    bolt.bg_opa = LV_OPA_COVER;
+    bolt.border_width = 0;
+    bolt.radius = 0;
+
+    for (size_t i = 0; i < sizeof(segments) / sizeof(segments[0]); i++) {
+        lv_area_t a = {
+            coords.x1 + segments[i].x1 + 1,
+            coords.y1 + segments[i].y1 + 1,
+            coords.x1 + segments[i].x2 + 1,
+            coords.y1 + segments[i].y2 + 1,
+        };
+        lv_draw_rect(layer, &shadow, &a);
+    }
+    for (size_t i = 0; i < sizeof(segments) / sizeof(segments[0]); i++) {
+        lv_area_t a = {
+            coords.x1 + segments[i].x1,
+            coords.y1 + segments[i].y1,
+            coords.x1 + segments[i].x2,
+            coords.y1 + segments[i].y2,
+        };
+        lv_draw_rect(layer, &bolt, &a);
+    }
 }
 
 static void build_capsule(lv_obj_t *parent)
@@ -565,14 +630,15 @@ void points_view_set_hint(const char *text)
     lv_label_set_text(s_hint_label, text);
 }
 
-void points_view_set_battery(int percent)
+void points_view_set_battery(int percent, bool charging)
 {
-    if (s_bat_body == NULL || s_bat_fill == NULL) return;
+    if (s_bat_body == NULL || s_bat_fill == NULL || s_bat_charging == NULL) return;
 
     if (percent < 0) {
         // 读不到电量:空心灰棕框,不显示填充。
         lv_obj_set_style_border_color(s_bat_body, lv_color_hex(UI_DASH), 0);
         lv_obj_add_flag(s_bat_fill, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_bat_charging, LV_OBJ_FLAG_HIDDEN);
         return;
     }
 
@@ -582,6 +648,11 @@ void points_view_set_battery(int percent)
     lv_obj_set_style_bg_color(s_bat_fill,
         lv_color_hex(percent <= 20 ? UI_DANGER : UI_BATTERY), 0);
     lv_obj_set_width(s_bat_fill, (20 * percent) / 100);
+    if (charging) {
+        lv_obj_remove_flag(s_bat_charging, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_bat_charging, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 void points_view_set_latest_event(const char *text)

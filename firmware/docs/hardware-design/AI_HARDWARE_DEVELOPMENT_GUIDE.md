@@ -33,10 +33,10 @@ The target is the ESP32-C3 FoloToy AI Passport with ESP-IDF 5.5.3. It has 8 MB F
 | Backlight | LCD LED | GPIO21, LEDC 5 kHz/10 bit | PWM brightness control |
 | Buttons | UP/DOWN/OK resistor ladder | GPIO0 / ADC1_CH0 | Events and live-voltage page |
 | Audio | ES8311 playback and microphone | shared I2C + I2S0 full duplex | Playback and recording page |
-| Battery | CW2017 fuel gauge | shared I2C0, address `0x63` | Optional SOC and voltage driver |
+| Battery | CW2017 fuel gauge | shared I2C0, address `0x63` | Optional SOC and voltage driver; points-card polls every 2 s |
 | Wi-Fi | 2.4 GHz station | initialized by the demo | Scan page |
 | Bluetooth LE | NimBLE peripheral | initialized by the demo | Non-connectable advertising page |
-| Low power | light/deep sleep | RTC timer wake | 2 s light and 5 s deep-sleep modes |
+| Low power | points-card idle policy | GPIO0 low-level wake | 60 s backlight-off and 5 min deep sleep |
 | Console | USB Serial/JTAG | native USB GPIO18/19 | Configured |
 
 ## 3. Pin map and resource ownership
@@ -76,12 +76,13 @@ LCD reset and amplifier enable are `-1`: display reset uses software reset, and 
 | NVS/network event loop | `demo_radio.c` | Prepared once for Wi-Fi/BLE demos; do not erase unrelated NVS data on initialization errors. |
 | Wi-Fi/BLE stacks | individual demo pages | Current demos start on page entry and deinitialize on exit; the stacks do not remain active together. |
 
-GPIO0 is both the button ADC node and an ESP32-C3 boot-related pin. GPIO21 is the backlight output and conflicts with the commonly used UART0 TX mapping. Pin reassignment requires boot/programming-path review and on-device acceptance.
+GPIO0 is both the button ADC node and an ESP32-C3 boot-related pin. GPIO21 is the backlight output and conflicts with the commonly used UART0 TX mapping. The points-card configuration relies on GPIO0's external 10 kΩ pull-up and disables `CONFIG_ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS`, so deep sleep does not add a parallel internal pull-up. Pin reassignment requires boot/programming-path review and on-device acceptance.
 
 ### 3.2 Product interfaces outside the BSP
 
 - USB Type-C 2.0 accepts 5 V input; firmware flashing and logs use the ESP32-C3 USB Serial/JTAG interface.
 - The dedicated power button controls hardware power and is separate from the three ADC function buttons exposed by the BSP.
+- The current BSP pin map exposes no MCU-readable charger-status or VBUS-detect signal, and CW2017 provides no charging-status register. The points-card lightning icon is an inferred same-load SOC/voltage trend, not a hardware charger-state reading.
 - The NTAG213 is a passive NFC tag and has no MCU-facing BSP API.
 - LCD reset uses the controller's software-reset path, and amplifier enable is not controlled by an MCU GPIO.
 
@@ -99,7 +100,9 @@ app_main
 
 Display/LVGL is a hard dependency. Buttons, audio, and battery are soft dependencies whose pages show `[FAIL]` while other pages remain available. Public BSP APIs are under `components/bsp/include/`; most initialization is idempotent, but there is no universal BSP deinitialization API.
 
-Wi-Fi, NimBLE, and sleep use ESP-IDF directly rather than the BSP. `demo_radio.c` owns shared NVS, `esp_netif`, and default-event-loop setup. Wi-Fi and Bluetooth pages allocate their radio stacks on entry and stop/deinitialize them on exit. Do not erase NVS to hide partition errors. Deep sleep restarts the application and the demo uses RTC slow memory for the wake counter.
+Wi-Fi and NimBLE use ESP-IDF directly. The points-card deep-sleep gate lives in `main/points_power.c` and combines `points_store_flush()` with the BSP sleep hooks and `esp_deep_sleep_start()`. `demo_radio.c` owns shared NVS, `esp_netif`, and default-event-loop setup. Wi-Fi and Bluetooth pages allocate their radio stacks on entry and stop/deinitialize them on exit. Do not erase NVS to hide partition errors. Deep sleep restarts the application, and the standalone low-power demo uses RTC slow memory for its wake counter.
+
+The points-card idle policy is coordinated in `main/points_app.c`. Any key on any screen resets activity. After 60 s the backlight turns off and animation pauses; after 5 min the app calls `points_power_enter_deep_sleep()`, which flushes pending storage, configures GPIO0 low-level wake with `bsp_button_enable_deep_sleep_wakeup()`, turns the backlight off, calls `bsp_display_sleep()`, `bsp_audio_sleep()`, and `bsp_battery_sleep()`, then calls `esp_deep_sleep_start()`. A flush or wake-configuration failure cancels sleep and the app retries after 10 s. Deep sleep is a cold boot: initialization and persistence reload start again on wake.
 
 ## 5. Display and LVGL
 
@@ -167,10 +170,12 @@ IRAM-safe interrupts do not keep a Flash-resident producer running or provide un
 
 Initialization reads VERSION and checks the profile update flag plus all 80 profile bytes. When needed, it puts the gauge to sleep, writes and verifies the supplied profile for the specified 520 mAh cell, sets the update flag, restarts the gauge with the required `0x30` to `0x00` sequence, and waits up to five seconds for a valid SOC. Replacing the cell requires a matching vendor-generated profile and renewed charge/discharge validation.
 
-- SOC uses registers `0x04–0x05`; values above 100 are treated as not ready and return `-1`.
+- `bsp_battery_soc()` returns the integer percentage from `0x04`; `bsp_battery_soc_q8()` combines `0x04–0x05` as a Q8 value (1/256%) for trend comparisons. Values above 100% (`25600`) are treated as not ready and return `-1`.
 - Voltage uses the 14-bit value at `0x02–0x03`, converted as `raw × 312.5 µV`, and returned in mV.
 - Transactions use a 100 ms timeout at 100 kHz.
 - A missing device returns `ESP_ERR_NOT_FOUND`; the battery page is disabled without stopping the application.
+- CW2017 has no charger-status register. `main/points_battery.c` stores 2 s samples, groups them by backlight state, and compares the latest 8 s with a 20–60 s baseline at the same load. A sustained rise can light the inferred charging icon after roughly 20–30 s; invalid, stale, or falling evidence clears it. The icon is not proof of charging current or charger-IC state.
+- `bsp_battery_sleep()` writes the CW2017 sleep configuration before deep sleep. If a future board routes CHRG/STAT to an MCU GPIO, add the pin to `bsp_pins.h` and prefer that hardware signal over trend inference.
 
 Accurate production SOC requires the cell parameters, CW2017 datasheet/vendor profile, and full charge/discharge validation.
 
@@ -241,10 +246,11 @@ General board acceptance:
 | LCD | color blocks, orientation, clipping, inversion, byte order, backlight levels |
 | ADC/buttons | released and pressed mV, click/double/long events, margin across battery levels |
 | Codec/I2S | 1 kHz tone, non-zero recording, correct playback speed, format changes, page exit |
-| Battery | plausible SOC/mV, graceful missing-device behavior, intermittent-I2C recovery |
+| Battery | plausible SOC/mV, graceful missing-device behavior, intermittent-I2C recovery, 2 s refresh |
+| Battery charging UI | under the same backlight load, lightning appears after a sustained rise on charger and clears on a drop when unplugged; verify charger current separately because the icon is inferred |
 | Wi-Fi | visible scan count/SSID/RSSI, rescan, repeated entry/exit |
 | Bluetooth LE | phone sees `FoloPassport`, restart advertising, advertising stops on exit, repeated entry/exit |
-| Light/deep sleep | select with UP/DOWN; 2 s light sleep resumes with backlight; 5 s deep sleep restarts with timer cause and retained count |
+| Points-card idle/deep sleep | verify 60 s backlight timeout and 5 min deep-sleep log; any function button cold-boots with a GPIO wake cause and reloaded persisted state; measure deep-sleep current separately |
 | DMA/memory/UI | build memory report, runtime minimum heap/largest block, stable concurrent audio/display |
 
 ## 14. Troubleshooting
@@ -263,9 +269,10 @@ General board acceptance:
 | Recording is zero | `no_dac_ref`, DIN GPIO4, microphone path, gain |
 | Recording allocation fails | no PSRAM; shorten/stream and inspect largest block |
 | Battery shows `--` | `0x63` response, invalid SOC, profile/startup delay |
+| Battery charging icon never shows or stays lit | same-load trend delay, invalid SOC/voltage, backlight-state switch; no MCU-readable charger-status pin exists |
 | Wi-Fi/BLE fails on second entry | stack stop/deinit and one-time NVS/event-loop setup |
 | Black after light sleep | timer wake source, sleep error, backlight restore |
-| Deep sleep does not restart | timer source, boot wake cause, RTC counter |
+| Deep sleep does not wake | GPIO0 low-level wake configuration, button pull-up/release, power path, and boot wake cause |
 | I2S allocation fails after UI growth | competition among LCD/LVGL buffers and I2S DMA |
 | Chinese text appears as boxes | Montserrat 14/20 has no CJK glyphs; compile and select a CJK subset, configure fallback for mixed text, and verify glyph coverage on the device |
 

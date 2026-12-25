@@ -9,11 +9,21 @@
 #include "bsp_i2c.h"
 #include "bsp_pins.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
 #include "fap_screenshot.h"
 #include "points_app.h"
 #include "points_ble.h"
 
 static const char *TAG = "points_card";
+
+static const char *wakeup_name(esp_sleep_wakeup_cause_t cause)
+{
+    switch (cause) {
+    case ESP_SLEEP_WAKEUP_UNDEFINED: return "power-on";
+    case ESP_SLEEP_WAKEUP_GPIO: return "gpio";
+    default: return "other";
+    }
+}
 
 static void on_key(bsp_btn_t button, bsp_btn_ev_t event, void *context)
 {
@@ -23,7 +33,8 @@ static void on_key(bsp_btn_t button, bsp_btn_ev_t event, void *context)
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "AI Passport points card starting");
+    ESP_LOGI(TAG, "AI Passport points card starting (wake=%s)",
+             wakeup_name(esp_sleep_get_wakeup_cause()));
     bsp_i2c_init();
 
     if (bsp_display_init() != ESP_OK || bsp_lvgl_init() == NULL) {

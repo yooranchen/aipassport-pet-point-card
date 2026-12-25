@@ -17,8 +17,8 @@ This page defines the user-facing product specifications. Firmware pin assignmen
 | NFC | Passive NTAG213 tag supporting ordinary NDEF read/write |
 | Function input | UP, DOWN, and OK buttons on a GPIO0 ADC resistor ladder |
 | Power input | Dedicated hardware power button |
-| Power behavior | Hold power for 0.5 seconds to start and about 2 seconds to shut down; press a function button to wake after automatic screen-off |
+| Power behavior | Dedicated hardware power button controls supply power; current firmware turns the backlight off after 60 s idle and enters GPIO0-wake deep sleep after 5 min idle, after which any function button cold-boots the firmware |
 | Audio | Built-in microphone and speaker with ES8311 codec |
-| Charging | USB Type-C 2.0, 5 V input |
+| Charging | USB Type-C 2.0, 5 V input; the on-screen lightning is inferred from same-load CW2017 SOC/voltage trends because no MCU-readable charger-status signal is exposed |
 | Battery | Built-in 520 mAh rechargeable lithium battery with CW2017 fuel gauge |
 | Other | Device-specific QR fallback |

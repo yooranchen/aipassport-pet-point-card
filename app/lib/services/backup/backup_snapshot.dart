@@ -88,8 +88,8 @@ class BackupCardState {
 
   final int petStage;
 
-  /// 孵化温暖值（0..100）。STATE 不直接上报，按喂养次数推算：
-  /// 破壳前每次喂养 +5 温暖（20 次封顶 100），破壳后固定记 100（表示「已破壳」）。
+  /// 孵化温暖值（0..50）。STATE 不直接上报，按喂养次数推算：
+  /// 破壳前每次喂养 +5 温暖（10 次封顶 50），破壳后固定记 50（表示「已破壳」）。
   final int warmth;
 
   final int growthXp;
@@ -116,9 +116,10 @@ class BackupCardState {
 
   /// 温暖值推算规则，见 [warmth] 注释。
   static int warmthOf({required int stage, required int feedCount}) {
-    if (stage >= PetStage.baby) return 100;
+    final eggGoal = PetStage.stageGoal(PetStage.egg);
+    if (stage >= PetStage.baby) return eggGoal;
     return math.min(
-        100, math.max(0, feedCount) * PetStage.feedXp(PetStage.egg));
+        eggGoal, math.max(0, feedCount) * PetStage.feedXp(PetStage.egg));
   }
 
   /// 还原成 [CardState]；[bindState] 由当前连接状态决定，不写进备份。

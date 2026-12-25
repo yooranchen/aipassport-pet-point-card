@@ -52,5 +52,6 @@ bool points_store_save_book(const points_pet_book_t *book);
 void points_store_save_book_async(const points_pet_book_t *book);
 // 异步保存:同一时刻只保留最新一份,避免频繁写 flash。
 void points_store_save_async(const points_model_t *model);
-// 等待队列里的保存落地(关机/重启前用)。超时返回 false。
+// 等待队列里的保存落地,并重试最近一次失败写入(关机/重启前用)。
+// 超时或主存档/宠物册仍写入失败时返回 false。
 bool points_store_flush(uint32_t timeout_ms);

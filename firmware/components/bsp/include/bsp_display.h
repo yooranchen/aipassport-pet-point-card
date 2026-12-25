@@ -20,6 +20,10 @@ esp_lcd_panel_io_handle_t bsp_display_io(void);
 // 背光亮度 0..100(%)。LEDC PWM,0=全灭。
 void bsp_display_backlight(uint8_t percent);
 
+// 深睡前关闭 LCD 显示输出并让面板控制器进入睡眠(0x28 DISPOFF + 0x10 SLPIN)。
+// 仅关背光不等于下电；成功后才能继续深睡，失败返回错误但调用方仍可继续清理其他外设。
+esp_err_t bsp_display_sleep(void);
+
 // ---------------------------------------------------------------------------
 // LVGL 接入(可选层)。必须先 bsp_display_init() 成功后再调。
 // 不想用 LVGL 的开发者可忽略本段,直接用 bsp_display_panel() 自己画。

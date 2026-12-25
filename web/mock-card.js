@@ -397,7 +397,7 @@ export class MockCard {
     this._appendTx(-cost, 0x20, FEED_META_SLOT, ts);
 
     // 与固件一致：蛋(stage 0)累计 warmth，幼体/成长体累计 growth_xp。
-    // 破壳时 warmth 固定为 100，之后不再变化。
+    // 破壳时 warmth 固定为蛋阶段目标 50，之后不再变化。
     let progress = (stage === 0 ? book.warmth : book.growthXp) + xp;
     let nextStage = stage;
     if (progress >= goal) {
@@ -409,8 +409,8 @@ export class MockCard {
       book.warmth = progress;
       book.growthXp = 0;
     } else {
-      book.warmth = 100;   // 破壳后温暖固定满值
-      book.growthXp = nextStage >= 3 ? 100 : progress;
+      book.warmth = stageGoal(0);   // 破壳后温暖固定满蛋目标
+      book.growthXp = nextStage >= 3 ? stageGoal(2) : progress;
     }
     this._syncActiveScalars();
     this._publish();
@@ -753,11 +753,11 @@ export class MockCard {
     });
 
     // 卡上固定 4 槽：火羽团雀出战（幼体 20/100），另有蛋与成长体，末槽留空。
-    // 与固件一致：破壳后 warmth 固定为 100，后续成长只记 growth_xp。
+    // 与固件一致：破壳后 warmth 固定为 50，后续成长只记 growth_xp。
     const seedBook = [
-      { petId: 101, stage: 1, warmth: 100, growthXp: 20, active: 1 },
+      { petId: 101, stage: 1, warmth: 50, growthXp: 20, active: 1 },
       { petId: 104, stage: 0, warmth: 0, growthXp: 0, active: 0 },
-      { petId: 105, stage: 2, warmth: 100, growthXp: 40, active: 0 },
+      { petId: 105, stage: 2, warmth: 50, growthXp: 40, active: 0 },
       { petId: 0, stage: 0, warmth: 0, growthXp: 0, active: 0 },
     ];
     this.petBook = seedBook.map((entry, slot) => ({

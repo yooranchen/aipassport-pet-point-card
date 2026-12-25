@@ -469,14 +469,14 @@ void main() {
   });
 
   group('MockCard 喂养与进化', () {
-    test('蛋 → 幼体：20 次喂养（每次 5 XP / 扣 5 分）后进化', () async {
+    test('蛋 → 幼体：10 次喂养（每次 5 XP / 扣 5 分）后进化', () async {
       final card = await newCard();
       await bindAndAuth(card);
       await activatePet(card);
       await card.control(ControlOp.add, addPayload(seq: 1, delta: 200));
 
       expect(card.currentState.petStage, PetStage.egg);
-      for (var i = 0; i < 19; i++) {
+      for (var i = 0; i < 9; i++) {
         final response = await card.control(
           ControlOp.feed,
           (ByteWriter()..u32(1700000000 + i)).toBytes(),
@@ -484,8 +484,8 @@ void main() {
         expect(response.isOk, isTrue);
       }
       expect(card.currentState.petStage, PetStage.egg);
-      expect(card.currentState.growthXp, 95);
-      expect(card.currentState.totalPoints, 105);
+      expect(card.currentState.growthXp, 45);
+      expect(card.currentState.totalPoints, 155);
 
       final evolved = await card.control(
         ControlOp.feed,
@@ -493,7 +493,7 @@ void main() {
       );
       expect(evolved.isOk, isTrue);
       final reader = evolved.reader;
-      expect(reader.i32(), 100); // 200 - 20×5
+      expect(reader.i32(), 150); // 200 - 10×5
       expect(reader.u8(), PetStage.baby);
       expect(reader.u16(), 0);
       expect(card.currentState.petStage, PetStage.baby);
@@ -696,7 +696,7 @@ void main() {
         activePetId: 101,
         petElement: PetElement.fire,
         petStage: PetStage.baby,
-        warmth: 100,
+        warmth: 50,
         growthXp: 20,
         feedCount: 0,
         records: records,

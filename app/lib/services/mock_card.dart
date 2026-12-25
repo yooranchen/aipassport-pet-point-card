@@ -740,7 +740,9 @@ class MockCard implements CardTransport {
     final pet = _book[_activeBookSlot];
     if (!pet.used) return;
     pet.stage = _petStage;
-    pet.warmth = _petStage >= PetStage.baby ? 100 : _growthXp;
+    pet.warmth = _petStage >= PetStage.baby
+        ? PetStage.stageGoal(PetStage.egg)
+        : _growthXp;
     pet.growthXp = _petStage == PetStage.egg ? 0 : _growthXp;
   }
 
@@ -857,14 +859,14 @@ class MockCard implements CardTransport {
     _petSlots[2] = _MockPet(2,
         petId: 104, name: '苔藓球宝', element: PetElement.leaf, valid: true);
 
-    // 卡上固定 4 槽：101 出战（幼体 20/100），102 孵化中（温暖 45%），104 未喂养。
+    // 卡上固定 4 槽：101 出战（幼体 20/100），102 孵化中（温暖 20/50），104 未喂养。
     _activeBookSlot = 0;
     _book[0] = _BookPet(
       used: true,
       petId: 101,
       element: PetElement.fire,
       stage: PetStage.baby,
-      warmth: 100,
+      warmth: 50,
       growthXp: 20,
     );
     _book[1] = _BookPet(
@@ -872,7 +874,7 @@ class MockCard implements CardTransport {
       petId: 102,
       element: PetElement.water,
       stage: PetStage.egg,
-      warmth: 45,
+      warmth: 20,
       growthXp: 0,
     );
     _book[2] = _BookPet(

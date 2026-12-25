@@ -5,6 +5,7 @@ import '../../services/card_controller.dart';
 import '../../theme/app_theme.dart';
 import '../widgets/about_app_dialog.dart';
 import '../widgets/card_title_editor.dart';
+import '../widgets/root_back_scope.dart';
 import 'add_points_page.dart';
 import 'connect_page.dart';
 import 'feedback_page.dart';
@@ -301,11 +302,14 @@ class _HomeShellState extends State<HomeShell> {
       PetsPage(controller: _controller, onSettings: _openSettings),
     ];
 
-    return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: _BottomBar(
-        index: _index,
-        onChanged: (index) => setState(() => _index = index),
+    return RootBackScope(
+      controller: _controller,
+      child: Scaffold(
+        body: IndexedStack(index: _index, children: pages),
+        bottomNavigationBar: _BottomBar(
+          index: _index,
+          onChanged: (index) => setState(() => _index = index),
+        ),
       ),
     );
   }

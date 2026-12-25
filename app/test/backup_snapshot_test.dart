@@ -67,19 +67,19 @@ void main() {
       expect(snapshot.state.petElement, PetElement.fire);
       expect(snapshot.state.petStage, PetStage.egg);
       expect(snapshot.state.feedCount, 3);
-      // 蛋阶段每次喂养 +5 温暖（20 次养满）
+      // 蛋阶段每次喂养 +5 温暖（10 次到 50 养满）
       expect(snapshot.state.warmth, 15);
       expect(snapshot.recordCount, 4);
       expect(snapshot.stamp, '20261219-215033');
     });
 
-    test('破壳后温暖值记满 100', () {
+    test('破壳后温暖值记满 50', () {
       final snapshot = BackupSnapshot.fromCard(
         cardId: 'AIPASS-3F2A',
         state: stateOf(petStage: PetStage.growing),
         history: <TxRecord>[record(index: 0)],
       );
-      expect(snapshot.state.warmth, 100);
+      expect(snapshot.state.warmth, 50);
     });
 
     test('流水会按索引排序', () {

@@ -579,10 +579,9 @@ function renderHome() {
   $('home-progress').style.width = `${Math.round(progress * 100)}%`;
   if (stage >= 3) {
     $('home-progress-text').textContent = '已养满，可以继续陪伴它';
-  } else if (stage >= 1) {
-    $('home-progress-text').textContent = `成长 ${xp} / ${goal}`;
   } else {
-    $('home-progress-text').textContent = `温暖 ${Math.round(progress * 100)}%`;
+    const label = stage === 0 ? '温暖' : '成长';
+    $('home-progress-text').textContent = `${label} ${xp} / ${goal}`;
   }
 
   const cost = feedCost(stage);

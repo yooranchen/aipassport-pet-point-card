@@ -1,0 +1,1 @@
+Added a Download App entry right on the card: hold OK on the home screen, open the menu, and choose Download App to see the Pgyer install QR code. The home-screen hint now points out the long-press menu. Updated the description and setup guide to make it clear that the Android companion app and a Bluetooth connection are required before using the card.

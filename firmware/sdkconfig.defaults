@@ -32,6 +32,11 @@ CONFIG_LV_USE_QRCODE=y
 # --- 系统 ---
 CONFIG_FREERTOS_HZ=1000
 
+# --- 深睡醒来 ---
+# GPIO0 由外部 10 kΩ 上拉到 3.3 V；关闭 IDF 在深睡前自动启用的内部上拉，
+# 避免额外静态漏电和按键电阻梯分压偏移。
+# CONFIG_ESP_SLEEP_GPIO_ENABLE_INTERNAL_RESISTORS is not set
+
 # --- Bluetooth LE / NimBLE ---
 # ESP32-C3 仅支持 BLE；示例只启用单连接 peripheral 所需的最小 host 配置。
 CONFIG_BT_ENABLED=y

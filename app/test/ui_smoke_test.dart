@@ -73,6 +73,9 @@ void main() {
     expect(find.text('宠物与仓库'), findsOneWidget);
     expect(find.text('宠物仓库'), findsOneWidget);
     expect(find.text('喂养 -5分'), findsOneWidget);
+    expect(find.text('20 / 100'), findsOneWidget);
+    expect(find.text('成长 20/100'), findsOneWidget);
+    expect(find.text('温暖 20/50'), findsOneWidget);
 
     // 设置面板：备份与恢复已暂停（App 不申请网络权限），入口应隐藏
     await tester.tap(find.text('首页'));

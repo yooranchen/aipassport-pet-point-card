@@ -168,3 +168,26 @@ esp_err_t bsp_audio_read(void *pcm, size_t bytes) {
 void bsp_audio_set_volume(uint8_t percent) {
     if (s_dev) esp_codec_dev_set_out_vol(s_dev, percent);
 }
+
+esp_err_t bsp_audio_sleep(void) {
+    if (!s_dev) return ESP_ERR_INVALID_STATE;
+
+    // codec_dev 层只会在 output_opened/input_opened 为 true 时调用
+    // es8311_enable(false)；从未播放的开机路径否则会跳过 suspend。
+    // 静默打开一次（不写 PCM）把状态补齐，随后 close 才会真正下电。
+    if (!s_opened) {
+        esp_err_t e = bsp_audio_set_format(16000, 16, 1);
+        if (e != ESP_OK) return e;
+    }
+
+    int r = esp_codec_dev_close(s_dev);
+    s_opened = false;
+    if (r != 0) {
+        // close 失败时仍尽量停掉 I2S 时钟，避免深睡后外设继续运行。
+        if (s_tx) (void)i2s_channel_disable(s_tx);
+        if (s_rx) (void)i2s_channel_disable(s_rx);
+        ESP_LOGE(TAG, "esp_codec_dev_close 失败: %d", r);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}

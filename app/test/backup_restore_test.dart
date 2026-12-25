@@ -108,7 +108,7 @@ void main() {
       expect(snapshot.recordCount, greaterThan(10));
       expect(snapshot.state.feedCount, 0);
       expect(snapshot.state.petStage, PetStage.baby);
-      expect(snapshot.state.warmth, 100);
+      expect(snapshot.state.warmth, 50);
 
       final bytes = await service.encryptSnapshot(snapshot: snapshot);
       expect(BackupCrypto.looksLikeContainer(bytes), isTrue);

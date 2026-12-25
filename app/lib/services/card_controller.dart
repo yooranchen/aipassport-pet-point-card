@@ -143,6 +143,15 @@ class CardController extends ChangeNotifier {
   bool get isAuthenticated =>
       _parent != null && (_state?.isAuthenticated ?? false);
 
+  /// 当前手机是否尚未在这张卡上登记过家长槽位（新卡首次绑定，或换新手机首次连已绑定卡）。
+  bool get needsCardRegistration {
+    final transport = _transport;
+    if (transport == null) return false;
+    final deviceId = _activeDevice?.id ?? (transport.isMock ? 'mock' : '');
+    if (deviceId.isEmpty) return false;
+    return !_prefs.isCardRegistered(deviceId);
+  }
+
   List<DiscoveredCard> get devices => _devices;
 
   DiscoveredCard? get activeDevice => _activeDevice;
@@ -809,22 +818,32 @@ class CardController extends ChangeNotifier {
     }
   }
 
-  /// 读取状态 + 增量同步流水 + 宠物仓库。
-  Future<void> refresh() async {
+  /// 读取状态 + 按需增量同步流水 / 宠物仓库。
+  ///
+  /// 默认全量同步（[includeHistory]=true、[includePets]=true），供初始化与手动刷新用；
+  /// 具体写操作只同步受影响的维度，避免每次加减分/喂养/切槽都触发 32 槽宠物仓库遍历。
+  Future<void> refresh({
+    bool includeHistory = true,
+    bool includePets = true,
+  }) async {
     final transport = _transport;
     if (transport == null) return;
     try {
       _state = await transport.readState();
       if (_state?.isAuthenticated ?? false) {
-        final incoming = await transport.syncHistory(_lastSyncedIndex);
-        _history = mergeHistories(_history, incoming);
-        final nextIndex = _history.fold<int>(
-          0,
-          (next, record) => record.index >= next ? record.index + 1 : next,
-        );
-        final serverCount = _state?.writeCount ?? 0;
-        _lastSyncedIndex = nextIndex > serverCount ? nextIndex : serverCount;
-        _pets = await transport.listPets();
+        if (includeHistory) {
+          final incoming = await transport.syncHistory(_lastSyncedIndex);
+          _history = mergeHistories(_history, incoming);
+          final nextIndex = _history.fold<int>(
+            0,
+            (next, record) => record.index >= next ? record.index + 1 : next,
+          );
+          final serverCount = _state?.writeCount ?? 0;
+          _lastSyncedIndex = nextIndex > serverCount ? nextIndex : serverCount;
+        }
+        if (includePets) {
+          _pets = await transport.listPets();
+        }
         _ingestParentNames();
       }
     } on CardException catch (error) {
@@ -865,7 +884,7 @@ class CardController extends ChangeNotifier {
       final writeCount = reader.u32();
       _state = _state?.copyWith(totalPoints: points, writeCount: writeCount) ??
           CardState(totalPoints: points, writeCount: writeCount);
-      await refresh();
+      await refresh(includePets: false);
       return true;
     } on CardException catch (error) {
       _lastError = error.message;
@@ -908,7 +927,7 @@ class CardController extends ChangeNotifier {
         petStage: stage,
         growthXp: xp,
       );
-      await refresh();
+      await refresh(includePets: false);
       return FeedOutcome(
         evolved: stage > beforeStage,
         stage: stage,
@@ -949,7 +968,7 @@ class CardController extends ChangeNotifier {
           notifyListeners();
         },
       );
-      await refresh();
+      await refresh(includeHistory: false);
       return true;
     } on CardException catch (error) {
       _lastError = error.message;
@@ -1001,7 +1020,7 @@ class CardController extends ChangeNotifier {
           notifyListeners();
         },
       );
-      await refresh();
+      await refresh(includeHistory: false);
       return preview;
     } on CardException catch (error) {
       _lastError = error.message;
@@ -1029,7 +1048,7 @@ class CardController extends ChangeNotifier {
     notifyListeners();
     try {
       await transport.deletePet(petId);
-      await refresh();
+      await refresh(includeHistory: false);
       return true;
     } on CardException catch (error) {
       _lastError = error.message;
@@ -1067,7 +1086,7 @@ class CardController extends ChangeNotifier {
         _lastError = response.statusLabel;
         return false;
       }
-      await refresh();
+      await refresh(includeHistory: false, includePets: false);
       return true;
     } on CardException catch (error) {
       _lastError = error.message;
@@ -1136,7 +1155,7 @@ class CardController extends ChangeNotifier {
         _lastError = response.statusLabel;
         return false;
       }
-      await refresh();
+      await refresh(includeHistory: false, includePets: false);
       return true;
     } on CardException catch (error) {
       _lastError = error.message;
@@ -1207,7 +1226,7 @@ class CardController extends ChangeNotifier {
         }
         return false;
       }
-      await refresh();
+      await refresh(includeHistory: false, includePets: false);
       return true;
     } on CardException catch (error) {
       _lastError = error.message;
@@ -1369,10 +1388,11 @@ class CardController extends ChangeNotifier {
         ..sort((a, b) => a.index.compareTo(b.index));
       final feedCount =
           records.where((record) => record.reasonId == Reason.feed).length;
-      // 蛋阶段每次喂养 +5 温暖，20 次封顶；已破壳则固定记满。
+      // 蛋阶段每次喂养 +5 温暖，10 次到 50 封顶；已破壳则固定记满。
+      final eggGoal = PetStage.stageGoal(PetStage.egg);
       final warmth = state.petStage >= PetStage.baby
-          ? 100
-          : math.min(100, feedCount * PetStage.feedXp(PetStage.egg));
+          ? eggGoal
+          : math.min(eggGoal, feedCount * PetStage.feedXp(PetStage.egg));
       await transport.restoreToCard(
         totalPoints: state.totalPoints,
         totalEarned: state.totalEarned,
@@ -1385,7 +1405,7 @@ class CardController extends ChangeNotifier {
         feedCount: feedCount,
         records: records,
       );
-      await refresh();
+      await refresh(includePets: false);
       return true;
     } on CardException catch (error) {
       _lastError = _restoreErrorLabel(error);

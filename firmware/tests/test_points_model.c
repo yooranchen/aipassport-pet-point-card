@@ -291,16 +291,17 @@ static void test_pet_growth(void)
     give_points(&model, 299);   // 共 300 分 = 60 次 × 5 分
     CHECK_EQ(model.state.ledger.total_points, 300);
 
-    // 蛋:5 分/次,+5 温暖,20 次破壳(前 19 次仍是蛋)
-    for (int i = 1; i <= 19; i++) {
+    // 蛋:5 分/次,+5 温暖,10 次破壳(前 9 次仍是蛋)
+    for (int i = 1; i <= 9; i++) {
         CHECK_EQ(points_model_feed(&model, 1700000400U, false), POINTS_OK);
         CHECK_EQ(model.state.pet.stage, POINTS_STAGE_EGG);
         CHECK_EQ(model.state.pet.warmth, 5 * i);
-        CHECK_EQ(points_model_growth_percent(&model), 5 * i);
+        CHECK_EQ(points_model_growth_percent(&model), 10 * i);
     }
     CHECK(points_model_evolvable(&model));
     CHECK_EQ(points_model_feed(&model, 1700000400U, false), POINTS_OK);
     CHECK_EQ(model.state.pet.stage, POINTS_STAGE_BABY);
+    CHECK_EQ(model.state.pet.warmth, POINTS_EGG_WARMTH_MAX);
     CHECK_EQ(model.state.pet.growth_xp, 0);
 
     points_record_t record;
@@ -313,23 +314,25 @@ static void test_pet_growth(void)
         CHECK_EQ(points_model_feed(&model, 1700000400U, false), POINTS_OK);
         CHECK_EQ(model.state.pet.stage, POINTS_STAGE_BABY);
         CHECK_EQ(model.state.pet.growth_xp, 5 * i);
+        CHECK_EQ(points_model_growth_percent(&model), 5 * i);
     }
     CHECK_EQ(points_model_feed(&model, 1700000400U, false), POINTS_OK);
     CHECK_EQ(model.state.pet.stage, POINTS_STAGE_CHILD);
     CHECK_EQ(model.state.pet.growth_xp, 0);
 
-    // 成长体:同样 5 分/次,+5 成长,20 次满级
-    for (int i = 1; i <= 19; i++) {
+    // 成长体:同样 5 分/次,+5 成长,30 次满级
+    for (int i = 1; i <= 29; i++) {
         CHECK_EQ(points_model_feed(&model, 1700000400U, false), POINTS_OK);
         CHECK_EQ(model.state.pet.stage, POINTS_STAGE_CHILD);
         CHECK_EQ(model.state.pet.growth_xp, 5 * i);
+        CHECK_EQ(points_model_growth_percent(&model), (5 * i * 100) / 150);
     }
     CHECK_EQ(points_model_feed(&model, 1700000400U, false), POINTS_OK);
     CHECK_EQ(model.state.pet.stage, POINTS_STAGE_ELDER);
     CHECK_EQ(model.state.pet.growth_xp, POINTS_CHILD_XP_MAX);
     CHECK_EQ(points_model_growth_percent(&model), 100);
 
-    // 三段各 20 次共 60 次 × 5 分 = 300 分,余额清零;
+    // 三段 10/20/30 次共 60 次 × 5 分 = 300 分,余额清零;
     // 2 笔加分 + 60 笔喂养 = 62 条流水。
     CHECK_EQ(model.state.ledger.total_points, 0);
     CHECK_EQ(model.state.ledger.write_count, 62);
@@ -442,13 +445,13 @@ static void test_restore(void)
     uint8_t slot = 0, role = 0;
 
     // 源卡:绑定妈妈,加分后选火系,喂到幼体 30 成长。
-    // 新曲线下需 20 次蛋期(100 分)+ 6 次幼体(30 分)= 26 次 × 5 = 130 分。
+    // 新曲线下需 10 次蛋期(50 分)+ 6 次幼体(30 分)= 16 次 × 5 = 80 分。
     points_model_bind(&src, points_model_pin_hash("1234"), "妈妈", &slot, &role);
     points_model_add(&src, 1, 20, POINTS_REASON_HOMEWORK, 1700000001U, false);
     points_model_add(&src, 2, 130, POINTS_REASON_READING, 1700000002U, false);
     points_model_set_pet(&src, 101, POINTS_ELEMENT_FIRE);
     points_model_set_onboarded(&src, true);
-    for (int i = 0; i < 26; i++) {
+    for (int i = 0; i < 16; i++) {
         CHECK_EQ(points_model_feed(&src, 1700000010U + (uint32_t)i, false), POINTS_OK);
     }
     CHECK_EQ(src.state.pet.stage, POINTS_STAGE_BABY);
@@ -477,9 +480,10 @@ static void test_restore(void)
     };
     CHECK_EQ(points_model_restore(&dst, &hdr, records, 1700000100U, 50), POINTS_OK);
     CHECK_EQ(dst.state.ledger.total_points, src.state.ledger.total_points);
-    CHECK_EQ(dst.state.ledger.write_count, 28);   // 2 笔加分 + 26 笔喂养
+    CHECK_EQ(dst.state.ledger.write_count, 18);   // 2 笔加分 + 16 笔喂养
     CHECK_EQ(dst.state.pet.pet_id, 101);
     CHECK_EQ(dst.state.pet.stage, POINTS_STAGE_BABY);
+    CHECK_EQ(dst.state.pet.warmth, POINTS_EGG_WARMTH_MAX);
     CHECK_EQ(dst.state.pet.growth_xp, 30);
     CHECK_EQ(points_model_parent_count(&dst), 1);
     CHECK_EQ(strcmp(dst.state.parents[0].name, "爸爸"), 0);
@@ -502,7 +506,7 @@ static void test_restore(void)
     bad = hdr;
     bad.pet_stage = 9;
     CHECK_EQ(points_model_restore(&dst, &bad, records, 0, 50), POINTS_ERR_STATE);
-    CHECK_EQ(dst.state.ledger.write_count, 28);
+    CHECK_EQ(dst.state.ledger.write_count, 18);
 }
 
 int main(void)

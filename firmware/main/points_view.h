@@ -26,7 +26,7 @@ void points_view_set_app_qr(const char *url);
 // 左上角标题(空串/NULL 由调用方决定是否回退,这里直接显示传入文本)。
 void points_view_set_title(const char *title);
 
-// 宠物页:形态名、进度文案(如 "温暖 45%"/"成长 60/100")、进度条百分比 0..100。
+// 宠物页:形态名、进度文案(如 "温暖 20/50"/"成长 60/100")、进度条百分比 0..100。
 void points_view_set_pet_page(const char *form, const char *progress, uint8_t percent);
 // 宠物页顶部小字:如「第 2/4 只 · 空槽」。
 void points_view_set_pet_slot(const char *text);
@@ -39,7 +39,8 @@ void points_view_set_points(int32_t total);
 void points_view_set_hint(const char *text);
 
 // 顶部电池:-1 = 读不到电量(空心框),0..100 = 百分比。
-void points_view_set_battery(int percent);
+// charging 为趋势推断值;为 true 时在电池内叠加像素闪电图标。
+void points_view_set_battery(int percent, bool charging);
 
 // 主页绿色事件胶囊;text 为 NULL 或空串时隐藏。
 void points_view_set_latest_event(const char *text);

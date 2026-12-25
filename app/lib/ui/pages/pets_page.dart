@@ -836,11 +836,7 @@ class _CurrentPetCard extends StatelessWidget {
                         style: AppTheme.hint.copyWith(fontSize: 11)),
                     const Spacer(),
                     Text(
-                      goal == 0
-                          ? '已满级'
-                          : isEgg
-                              ? '$xp%'
-                              : '$xp / $goal',
+                      goal == 0 ? '已满级' : '$xp / $goal',
                       style: AppTheme.hint.copyWith(fontSize: 11),
                     ),
                   ],

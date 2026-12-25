@@ -15,14 +15,19 @@
 #include "freertos/task.h"
 #include "pet_art.h"
 #include "pet_store.h"
+#include "points_battery.h"
 #include "points_ble.h"
+#include "points_power.h"
 #include "points_store.h"
 #include "points_view.h"
 #include "ui_pixel.h"
 
 static const char *TAG = "points_app";
 
+#define APP_BATTERY_POLL_MS 2000U
 #define APP_IDLE_BACKLIGHT_MS 60000U
+#define APP_IDLE_DEEP_SLEEP_MS 300000U
+#define APP_SLEEP_RETRY_MS 10000U
 #define APP_HOLD_BIND_TICKS 50U          // 100 ms × 50 = 5 s
 #define APP_ANIM_IDLE_MS 350U
 #define APP_ANIM_FAST_MS 150U
@@ -71,6 +76,14 @@ static uint32_t s_bind_left_shown;
 // BLE 链路状态(由 app_task 轮询同步;只在这个任务里读写)。
 static bool s_ble_linked;
 static uint32_t s_lock_toast_ms;
+// 电量缓存由 app_task 每 2 s 更新;界面只读缓存,避免 LVGL 锁内做 I2C。
+static points_battery_monitor_t s_battery_mon;
+static int s_battery_soc = -1;
+static int s_battery_mv = -1;
+static bool s_battery_charging;
+static bool s_battery_ui_dirty;
+static uint32_t s_next_battery_poll_ms;
+static uint32_t s_sleep_retry_ms;
 
 // 动画/渲染用(不加锁,只由 LVGL 任务和持有 LVGL 锁的线程访问)
 static volatile uint16_t s_ui_pet_id = 1;
@@ -407,7 +420,7 @@ static void celebrate(void)
 static void refresh_header(void)
 {
     points_view_set_points((int32_t)s_model.state.ledger.total_points);
-    points_view_set_battery(bsp_battery_soc());
+    points_view_set_battery(s_battery_soc, s_battery_charging);
 
     // 主页事件胶囊:账本最后一条,格式 "%+d 原因";没有流水时隐藏。
     uint32_t total = points_model_history_total(&s_model);
@@ -487,8 +500,11 @@ static void refresh_pet_page(void)
     // 非空槽:直接按该槽自己的进度显示,不再依赖出战镜像。
     uint8_t percent;
     if (view->stage == POINTS_STAGE_EGG) {
-        percent = view->warmth > 100U ? 100U : (uint8_t)view->warmth;
-        snprintf(progress, sizeof(progress), "温暖 %u%%", (unsigned)view->warmth);
+        uint16_t warmth = view->warmth > POINTS_EGG_WARMTH_MAX ? POINTS_EGG_WARMTH_MAX
+                                                               : view->warmth;
+        percent = (uint8_t)((uint32_t)warmth * 100U / POINTS_EGG_WARMTH_MAX);
+        snprintf(progress, sizeof(progress), "温暖 %u/%u", (unsigned)warmth,
+                 (unsigned)POINTS_EGG_WARMTH_MAX);
     } else if (view->stage == POINTS_STAGE_BABY) {
         percent = (uint8_t)((uint32_t)view->growth_xp * 100U / POINTS_BABY_XP_MAX);
         snprintf(progress, sizeof(progress), "成长 %u/%u", (unsigned)view->growth_xp,
@@ -675,8 +691,59 @@ static void refresh_screen(void)
 
 // ------------------------------------------------------------------ 活动/背光
 
+// 调用方持有模型锁;拿不到 LVGL 锁就保留 dirty,下一个 tick 重试。
+static void apply_battery_ui_locked(void)
+{
+    if (!s_battery_ui_dirty || !bsp_lvgl_lock(100)) return;
+    points_view_set_battery(s_battery_soc, s_battery_charging);
+    s_battery_ui_dirty = false;
+    bsp_lvgl_unlock();
+}
+
+static void poll_battery(uint32_t now)
+{
+    if ((int32_t)(now - s_next_battery_poll_ms) < 0) {
+        if (s_battery_ui_dirty) {
+            lock_model();
+            apply_battery_ui_locked();
+            unlock_model();
+        }
+        return;
+    }
+    s_next_battery_poll_ms = now + APP_BATTERY_POLL_MS;
+
+    // I2C 失败最多等 2×100 ms,不能占着模型锁阻塞 BLE 写入。
+    lock_model();
+    bool high_load = s_backlight_on;
+    unlock_model();
+    int soc_q8 = bsp_battery_soc_q8();
+    int mv = bsp_battery_mv();
+    points_battery_reading_t reading = points_battery_monitor_update(
+        &s_battery_mon, now, soc_q8, mv, high_load);
+
+    lock_model();
+    int old_soc = s_battery_soc;
+    bool old_charging = s_battery_charging;
+    if (s_battery_soc != reading.soc || s_battery_mv != reading.mv ||
+        s_battery_charging != reading.charging) {
+        s_battery_soc = reading.soc;
+        s_battery_mv = reading.mv;
+        s_battery_charging = reading.charging;
+        s_battery_ui_dirty = true;
+    }
+    apply_battery_ui_locked();
+    unlock_model();
+
+    if (old_soc != reading.soc || old_charging != reading.charging) {
+        ESP_LOGI(TAG, "battery: %d%% (%d mV), charging=%d (trend)",
+                 reading.soc, reading.mv, (int)reading.charging);
+    }
+}
+
 void points_app_note_activity(void)
 {
+    if (s_mutex == NULL) return;
+    lock_model();
     s_last_activity_ms = now_ms();
     if (!s_backlight_on) {
         bsp_display_backlight(100);
@@ -687,6 +754,7 @@ void points_app_note_activity(void)
             bsp_lvgl_unlock();
         }
     }
+    unlock_model();
 }
 
 void points_app_toast(const char *text)
@@ -1043,7 +1111,7 @@ static void handle_button(bsp_btn_t btn, bsp_btn_ev_t ev)
         break;
     }
 
-    if (s_screen == SCREEN_MAIN) points_app_note_activity();
+    points_app_note_activity();
     bsp_lvgl_unlock();
     unlock_model();
 }
@@ -1051,6 +1119,8 @@ static void handle_button(bsp_btn_t btn, bsp_btn_ev_t ev)
 // 100 ms 节拍:长按 UP 5 秒开重置窗口 + 闲置关屏 + 绑定窗口倒计时
 static void handle_tick(void)
 {
+    poll_battery(now_ms());
+
     int mv = bsp_button_read_mv();
     if (mv >= 0 && mv < 150) {
         if (s_hold_ticks < 255) s_hold_ticks++;
@@ -1072,33 +1142,45 @@ static void handle_tick(void)
         s_hold_ticks = 0;
     }
 
+    lock_model();
     uint32_t now = now_ms();
-    if (s_backlight_on && now - s_last_activity_ms > APP_IDLE_BACKLIGHT_MS) {
+    int32_t idle_delta = (int32_t)(now - s_last_activity_ms);
+    uint32_t idle_ms = idle_delta > 0 ? (uint32_t)idle_delta : 0;
+    if (s_backlight_on && idle_ms > APP_IDLE_BACKLIGHT_MS) {
+        if (s_anim_timer != NULL && bsp_lvgl_lock(200)) {
+            lv_timer_pause(s_anim_timer);
+            bsp_lvgl_unlock();
+        }
         bsp_display_backlight(0);
         s_backlight_on = false;
-        lv_timer_pause(s_anim_timer);
+        ESP_LOGI(TAG, "idle %u ms, backlight off", (unsigned)idle_ms);
+    } else if (!s_backlight_on && idle_ms > APP_IDLE_DEEP_SLEEP_MS &&
+               (int32_t)(now - s_sleep_retry_ms) >= 0) {
+        esp_err_t sleep_err = points_power_enter_deep_sleep(2000U, idle_ms);
+        if (sleep_err != ESP_OK) {
+            ESP_LOGE(TAG, "深睡未执行(%s)，%u ms 后重试",
+                     esp_err_to_name(sleep_err), (unsigned)APP_SLEEP_RETRY_MS);
+            s_sleep_retry_ms = now + APP_SLEEP_RETRY_MS;
+        }
     }
 
     if (s_model.runtime.bind_window != 0) {
         uint8_t left = points_model_bind_window_left(&s_model, points_app_mono_s());
         if (left == 0) {
-            lock_model();
             s_model.runtime.bind_window = 0;
             if (bsp_lvgl_lock(200)) {
                 refresh_hint();
                 bsp_lvgl_unlock();
             }
-            unlock_model();
         } else if (left != s_bind_left_shown) {
             s_bind_left_shown = left;
-            lock_model();
             if (bsp_lvgl_lock(200)) {
                 refresh_hint();
                 bsp_lvgl_unlock();
             }
-            unlock_model();
         }
     }
+    unlock_model();
 }
 
 // 轮询 BLE 连接状态:变化时刷新界面(该锁键时切回主页),并给一次轻提示。
@@ -1731,6 +1813,17 @@ esp_err_t points_app_init(void)
     book_load_active_to_mirror();
     s_pet_view_slot = s_book.active;
 
+    points_battery_monitor_init(&s_battery_mon);
+    uint32_t boot_now = now_ms();
+    points_battery_reading_t battery = points_battery_monitor_update(
+        &s_battery_mon, boot_now, bsp_battery_soc_q8(), bsp_battery_mv(), true);
+    s_battery_soc = battery.soc;
+    s_battery_mv = battery.mv;
+    s_battery_charging = battery.charging;
+    s_battery_ui_dirty = false;
+    s_next_battery_poll_ms = boot_now + APP_BATTERY_POLL_MS;
+    s_sleep_retry_ms = boot_now;
+
     if (!bsp_lvgl_lock(1000)) return ESP_ERR_TIMEOUT;
     points_view_init();
     refresh_title();
@@ -1746,6 +1839,9 @@ esp_err_t points_app_init(void)
     bsp_display_backlight(100);
     s_backlight_on = true;
     app_audio_play(APP_SOUND_SELECT);
+
+    ESP_LOGI(TAG, "battery: %d%% (%d mV), charging=%d (trend)", s_battery_soc,
+             s_battery_mv, (int)s_battery_charging);
 
     BaseType_t ok = xTaskCreate(app_task, "points_app", 6144, NULL, 4, &s_task);
     if (ok != pdPASS) return ESP_ERR_NO_MEM;

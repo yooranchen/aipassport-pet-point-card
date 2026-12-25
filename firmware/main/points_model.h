@@ -36,15 +36,15 @@ enum {
     POINTS_STAGE_COUNT = 4,
 };
 
-// 养成数值(契约 §5):固定 5 分/次;蛋/幼体/成长体三段各 20 次,
-// 合计 60 次 × 5 分 = 300 分。幼体与成长体步长恰好都为 5,但分别命名,
-// 避免以后某一段调整时共用同一个宏。
+// 养成数值(契约 §5):固定 5 分/次;蛋/幼体/成长体目标 50/100/150,
+// 对应 10/20/30 次,合计仍为 60 次 × 5 分 = 300 分。三段步长均为 5,
+// 但分别命名,避免以后某一段调整时共用同一个宏。
 #define POINTS_FEED_COST         5U
-#define POINTS_EGG_WARMTH_MAX    100U   // 20 次 × +5 温暖,每次 5 分 = 100 分
+#define POINTS_EGG_WARMTH_MAX    50U    // 10 次 × +5 温暖,每次 5 分 = 50 分
 #define POINTS_EGG_WARMTH_STEP   5U
 #define POINTS_BABY_XP_MAX       100U   // 20 次 × +5 成长,每次 5 分 = 100 分
 #define POINTS_BABY_XP_STEP      5U
-#define POINTS_CHILD_XP_MAX      100U   // 20 次 × +5 成长,每次 5 分 = 100 分
+#define POINTS_CHILD_XP_MAX      150U   // 30 次 × +5 成长,每次 5 分 = 150 分
 #define POINTS_CHILD_XP_STEP     5U
 
 // 宠物册(独立 NVS blob "pets",不塞进 points_state_t)
@@ -128,8 +128,8 @@ typedef struct {
     uint16_t pet_id;
     uint8_t element;
     uint8_t stage;
-    uint16_t warmth;           // 蛋的温暖值 0..100
-    uint16_t growth_xp;        // 幼体/成长体的成长值
+    uint16_t warmth;           // 蛋的温暖值 0..50
+    uint16_t growth_xp;        // 幼体 0..100 / 成长体 0..150
     uint16_t feed_count;
 } points_pet_t;
 
@@ -139,8 +139,8 @@ typedef struct {
     uint16_t pet_id;           // 0 = 空槽
     uint8_t stage;             // POINTS_STAGE_*
     uint8_t flags;             // 元素缓存(pet element & 0x07),B2 去重直接读册不查 flash
-    uint16_t warmth;           // 蛋 0..100
-    uint16_t growth_xp;        // 幼体 0..100 / 成长体 0..100
+    uint16_t warmth;           // 蛋 0..50
+    uint16_t growth_xp;        // 幼体 0..100 / 成长体 0..150
 } points_pet_slot_t;
 
 // 宠物册整体:68 B,作为独立 NVS blob(key "pets",namespace "points")。

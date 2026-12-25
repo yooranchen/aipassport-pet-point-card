@@ -347,6 +347,15 @@ static bool g_hook_release;
 // >0:接下来 N 次写 "pets" 返回 NVS 失败,用于验证 save_task 失败保留 pending。
 static int g_fail_book_writes;
 
+static pthread_mutex_t g_slot_hook_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_slot_hook_cv = PTHREAD_COND_INITIALIZER;
+static bool g_slot_hook_armed;
+static bool g_slot_hook_entered;
+static bool g_slot_hook_release;
+// >0:接下来 N 次写 slot key 返回 NVS 失败,用于验证 write_slot 失败反馈与 retry。
+static int g_fail_slot_writes;
+static int g_slot_writes;
+
 static void hook_arm(void)
 {
     pthread_mutex_lock(&g_hook_mu);
@@ -383,6 +392,42 @@ static void hook_release(void)
     pthread_mutex_unlock(&g_hook_mu);
 }
 
+static void slot_hook_arm(void)
+{
+    pthread_mutex_lock(&g_slot_hook_mu);
+    g_slot_hook_armed = true;
+    g_slot_hook_entered = false;
+    g_slot_hook_release = false;
+    pthread_mutex_unlock(&g_slot_hook_mu);
+}
+
+static bool slot_hook_wait_entered(int timeout_ms)
+{
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += timeout_ms / 1000;
+    deadline.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec += 1;
+        deadline.tv_nsec -= 1000000000L;
+    }
+    pthread_mutex_lock(&g_slot_hook_mu);
+    while (!g_slot_hook_entered) {
+        if (pthread_cond_timedwait(&g_slot_hook_cv, &g_slot_hook_mu, &deadline) != 0) break;
+    }
+    bool entered = g_slot_hook_entered;
+    pthread_mutex_unlock(&g_slot_hook_mu);
+    return entered;
+}
+
+static void slot_hook_release(void)
+{
+    pthread_mutex_lock(&g_slot_hook_mu);
+    g_slot_hook_release = true;
+    pthread_cond_broadcast(&g_slot_hook_cv);
+    pthread_mutex_unlock(&g_slot_hook_mu);
+}
+
 esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *value, size_t length)
 {
     (void)handle;
@@ -403,6 +448,22 @@ esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *value, 
         pthread_mutex_unlock(&g_hook_mu);
         if (fail) return ESP_ERR_NVS_NOT_ENOUGH_SPACE;
     }
+    if (strncmp(key, "slot", 4) == 0) {
+        pthread_mutex_lock(&g_slot_hook_mu);
+        if (g_slot_hook_armed) {
+            g_slot_hook_armed = false;
+            g_slot_hook_entered = true;
+            pthread_cond_broadcast(&g_slot_hook_cv);
+            while (!g_slot_hook_release) pthread_cond_wait(&g_slot_hook_cv, &g_slot_hook_mu);
+        }
+        bool fail = false;
+        if (g_fail_slot_writes > 0) {
+            g_fail_slot_writes--;
+            fail = true;
+        }
+        pthread_mutex_unlock(&g_slot_hook_mu);
+        if (fail) return ESP_ERR_NVS_NOT_ENOUGH_SPACE;
+    }
     if (length > TEST_BLOB_MAX) return ESP_ERR_NVS_NOT_ENOUGH_SPACE;
     pthread_mutex_lock(&g_nvs_mu);
     test_blob_t *blob = blob_for_key(key);
@@ -413,6 +474,7 @@ esp_err_t nvs_set_blob(nvs_handle_t handle, const char *key, const void *value, 
     memcpy(blob->data, value, length);
     blob->length = length;
     blob->present = true;
+    if (strncmp(key, "slot", 4) == 0) g_slot_writes++;
     pthread_mutex_unlock(&g_nvs_mu);
     return ESP_OK;
 }
@@ -503,7 +565,7 @@ int main(void)
     points_store_save_book_async(&old_book);
     CHECK(points_store_save_book(&new_book));
     points_store_save_async(&model);
-    points_store_flush(1000);
+    CHECK(points_store_flush(1000));
     delay_ms(50);
     points_pet_book_t loaded;
     CHECK_EQ(points_store_load_book(&loaded), POINTS_BOOK_LOADED);
@@ -528,28 +590,53 @@ int main(void)
     hook_release();
     CHECK_EQ(pthread_join(writer, NULL), 0);
     CHECK(ctx.ok);
-    points_store_flush(1000);
+    CHECK(points_store_flush(1000));
     delay_ms(100);
     CHECK_EQ(points_store_load_book(&loaded), POINTS_BOOK_LOADED);
     CHECK_EQ(memcmp(&loaded, &race_new, sizeof(loaded)), 0);
 
-    // 3) save_task 写宠物册失败时保留 pending:下次异步保存必须补写成功,
-    //    不能用 NVS 瞬时错误吞掉这次更新。
+    // 3) 宠物册瞬时写失败:flush 自动重试一次并确认最终落盘。
     points_pet_book_t retry_book = make_book(1, "retry");
     set_book_slot(&retry_book, 0, 301, 1, 10, 20);
     g_fail_book_writes = 1;
     points_store_save_book_async(&retry_book);
     points_store_save_async(&model);
-    points_store_flush(1000);
-    delay_ms(150);
-    CHECK_EQ(points_store_load_book(&loaded), POINTS_BOOK_LOADED);
-    CHECK_EQ(memcmp(&loaded, &race_new, sizeof(loaded)), 0);
-    // 再触发一次 save_task(无新 pending):上一次失败的 pending 应被补写。
-    points_store_save_async(&model);
-    points_store_flush(1000);
-    delay_ms(150);
+    CHECK(points_store_flush(1000));
+    delay_ms(50);
     CHECK_EQ(points_store_load_book(&loaded), POINTS_BOOK_LOADED);
     CHECK_EQ(memcmp(&loaded, &retry_book, sizeof(loaded)), 0);
+
+    // 宠物册连续失败:首次 flush 含一次重试仍失败必须返回 false,下一次 flush
+    // 再重试一次后成功;不能对上层谎报“已经全部落盘”。
+    points_pet_book_t retry_twice = make_book(1, "retry2");
+    g_fail_book_writes = 2;
+    points_store_save_book_async(&retry_twice);
+    points_store_save_async(&model);
+    CHECK(!points_store_flush(1000));
+    CHECK_EQ(points_store_load_book(&loaded), POINTS_BOOK_LOADED);
+    CHECK_EQ(memcmp(&loaded, &retry_book, sizeof(loaded)), 0);
+    CHECK(points_store_flush(1000));
+    delay_ms(50);
+    CHECK_EQ(points_store_load_book(&loaded), POINTS_BOOK_LOADED);
+    CHECK_EQ(memcmp(&loaded, &retry_twice, sizeof(loaded)), 0);
+
+    // 3b) save_task 已从队列取出但尚未写完主存档时,队列为空也不得让 flush 提前成功。
+    int slot_writes_before = g_slot_writes;
+    slot_hook_arm();
+    points_store_save_async(&model);
+    CHECK(slot_hook_wait_entered(2000));
+    CHECK(!points_store_flush(30));
+    slot_hook_release();
+    CHECK(points_store_flush(1000));
+    CHECK_EQ(g_slot_writes, slot_writes_before + 1);
+
+    // 主存档写失败同样要反馈给 flush,并在下一次调用中重试。
+    // 写槽遇到 NOT_ENOUGH_SPACE 会先删旧槽再重写一次,故 4 次失败覆盖
+    // 首次写槽(2 次)与 flush 内部第一轮重试(2 次)。
+    g_fail_slot_writes = 4;
+    points_store_save_async(&model);
+    CHECK(!points_store_flush(1000));
+    CHECK(points_store_flush(1000));
 
     // 4) 损坏宠物册:load_book 返回 CORRUPT 时仍回传读到的原始字节,
     //    逐项修复后保住未损坏的槽与标题主体。

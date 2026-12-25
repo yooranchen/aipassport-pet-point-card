@@ -123,7 +123,7 @@ test('ADD：client_seq 幂等、0 起始索引、余额不足拒绝', async () =
   assert.equal(card.state.writeCount, countBefore);
 });
 
-test('FEED：固定 5 分/次、+5 经验，幼体与成长体各 20 次养满', async () => {
+test('FEED：固定 5 分/次、+5 经验，幼体 20 次、成长体 30 次养满', async () => {
   const card = new MockCard({ latency: 0 });
   await card.control(CONTROL_OP.AUTH, authPayload({ name: '妈妈' }));
   assert.equal(card.state.petStage, 1);
@@ -160,15 +160,15 @@ test('FEED：固定 5 分/次、+5 经验，幼体与成长体各 20 次养满',
   assert.equal(poor.status, STATUS.INSUFFICIENT_POINTS);
   assert.equal(card.writeCount, beforeWrites);
 
-  // 补足积分后，成长体 20 次养满到进阶体。
+  // 补足积分后，成长体 30 次养满到进阶体。
   card.totalPoints = 1000;
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 30; i += 1) {
     const response = await feed(1734600200 + i);
     assert.equal(response.status, STATUS.OK, `成长体第 ${i + 1} 次`);
   }
   assert.equal(card.state.petStage, 3);
-  // 与固件一致：满级时 growth_xp 保留 100。
-  assert.equal(card.state.growthXp, 100);
+  // 与固件一致：满级时 growth_xp 保留成长体目标 150。
+  assert.equal(card.state.growthXp, 150);
 
   const maxed = await feed(1734600300);
   // 与固件一致：满级可互动、不扣分、不记账，仍返回 OK。
@@ -182,6 +182,35 @@ test('FEED：固定 5 分/次、+5 经验，幼体与成长体各 20 次养满',
     new ByteWriter().u32(1734600200).toBytes(),
   );
   assert.equal(broke.status, STATUS.INSUFFICIENT_POINTS);
+});
+
+test('FEED：蛋阶段 10 次累计 50 温暖破壳，破壳后 warmth 固定为 50', async () => {
+  const card = new MockCard({ latency: 0 });
+  await card.control(CONTROL_OP.AUTH, authPayload({ name: '妈妈' }));
+  card.totalPoints = 100;
+
+  const active = await card.control(
+    CONTROL_OP.PET_BOOK_SET_ACTIVE,
+    new ByteWriter().u8(1).toBytes(),
+  );
+  assert.equal(active.status, STATUS.OK);
+  assert.equal(card.state.petStage, 0);
+
+  const feed = (ts) =>
+    card.control(CONTROL_OP.FEED, new ByteWriter().u32(ts).toBytes());
+  for (let i = 0; i < 9; i += 1) {
+    const response = await feed(1734700000 + i);
+    assert.equal(response.status, STATUS.OK, `蛋阶段第 ${i + 1} 次`);
+  }
+  assert.equal(card.state.petStage, 0);
+  assert.equal(card.state.growthXp, 45);
+
+  const hatched = await feed(1734700100);
+  assert.equal(hatched.status, STATUS.OK);
+  assert.equal(card.state.petStage, 1);
+  assert.equal(card.state.growthXp, 0);
+  assert.equal(card.state.totalPoints, 50);
+  assert.equal(card.petBook[1].warmth, 50);
 });
 
 test('PET_BOOK 0x15/0x16/0x17：4 槽读取、出战切换、写入重置', async () => {
@@ -200,7 +229,7 @@ test('PET_BOOK 0x15/0x16/0x17：4 槽读取、出战切换、写入重置', asyn
   assert.equal(reader0.u8(), 0, 'slot');
   assert.equal(reader0.u16(), 101, 'pet_id');
   assert.equal(reader0.u8(), 1, 'stage');
-  assert.equal(reader0.u16(), 100, '破壳后 warmth 固定为 100');
+  assert.equal(reader0.u16(), 50, '破壳后 warmth 固定为 50');
   assert.equal(reader0.u16(), 20, 'growth_xp');
 
   const empty3 = await card.control(

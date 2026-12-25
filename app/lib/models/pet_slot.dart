@@ -98,26 +98,29 @@ class PetBookSlot {
   final int petId;
   final int stage;
 
-  /// 蛋阶段孵化温暖值（0..100）；破壳后固定为 100。
+  /// 蛋阶段孵化温暖值（0..50）；破壳后固定为 50。
   final int warmth;
 
-  /// 幼体／成长体的成长值（0..100）。
+  /// 幼体／成长体的成长值（0..100／0..150）。
   final int growthXp;
 
-  /// 蛋阶段展示「温暖 xx%」，其余阶段展示「成长 xx/100」；进阶体已满级。
+  /// 展示「阶段进度/当前阶段目标」；进阶体已满级。
   String get progressLabel {
     if (!used) return '空槽位';
-    if (stage == PetStage.egg) return '温暖 $warmth%';
+    if (stage == PetStage.egg) {
+      return '温暖 $warmth/${PetStage.stageGoal(PetStage.egg)}';
+    }
     if (stage >= PetStage.advanced) return '已满级';
-    return '成长 $growthXp/100';
+    return '成长 $growthXp/${PetStage.stageGoal(stage)}';
   }
 
   /// 0..1 的进度条比例。
   double get progress {
     if (!used) return 0;
-    if (stage == PetStage.egg) return (warmth / 100).clamp(0.0, 1.0);
     if (stage >= PetStage.advanced) return 1;
-    return (growthXp / PetStage.stageGoal(stage)).clamp(0.0, 1.0);
+    final value = stage == PetStage.egg ? warmth : growthXp;
+    final goal = PetStage.stageGoal(stage);
+    return goal <= 0 ? 0 : (value / goal).clamp(0.0, 1.0);
   }
 
   factory PetBookSlot.fromBytes(List<int> data) {

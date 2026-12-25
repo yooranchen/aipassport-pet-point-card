@@ -29,6 +29,10 @@ run_static_checks() {
         -o "${test_dir}/test_ui_pixel_math"
     "${test_dir}/test_ui_pixel_math"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_points_battery.c main/points_battery.c \
+        -o "${test_dir}/test_points_battery"
+    "${test_dir}/test_points_battery"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
         tests/test_points_model.c main/points_model.c \
         -o "${test_dir}/test_points_model"
     "${test_dir}/test_points_model"

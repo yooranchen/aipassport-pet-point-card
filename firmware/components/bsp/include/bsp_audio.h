@@ -22,3 +22,9 @@ esp_err_t bsp_audio_read(void *pcm, size_t bytes);
 
 // 输出音量 0..100(%)。
 void bsp_audio_set_volume(uint8_t percent);
+
+// 深睡前关闭 ES8311 与 I2S 数据通路，触发 es8311_suspend() 以停 ADC/DAC、门控时钟、禁用 PA。
+// esp_codec_dev_close() 仅在 codec 曾被打开时才执行 suspend；若开机后从未播放，
+// 内部会先用 16 kHz/16 bit/单声道静默打开一次再关闭，确保真正下电。
+// 必须在深睡前调用；未初始化返回 ESP_ERR_INVALID_STATE，驱动失败返回 ESP_FAIL。
+esp_err_t bsp_audio_sleep(void);

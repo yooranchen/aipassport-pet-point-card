@@ -1,8 +1,5 @@
-> **Read first: the card must be used together with the Android companion app.** With only the firmware installed and no app, the card can only display existing points and spend them on feeding pets; you **cannot add or deduct points or redeem rewards**. Complete step 1 first.
-
-1. **Install the Android companion app (required)**: scan the QR code or open <https://www.pgyer.com/aijifenka> (Pgyer open beta) on an Android phone to download and install the "AI Points Card" app. You can also hold OK on the card home screen to open the menu, choose "Download App", and scan the Pgyer QR code shown on the card screen. Allow Bluetooth permission when prompted.
-2. Power on the card. On first launch, pick one of the pet eggs with Up / Down and press OK to claim your first pet.
-3. From the home screen, press Up / Down to browse your points history, or press OK to open the pet screen. Use Up / Down to switch between the 4 pet slots, press OK to feed (5 points per feed), and hold OK to return home.
-4. Open the "AI Points Card" app, tap connect, and choose the device named `AIPASS-XXXX`. Once connected, use the app to add or deduct points, redeem rewards, manage pets, and sync everything to the card. The card buttons are locked while the phone is connected and unlock after disconnecting.
-5. Hold OK on the home screen to open the menu (Feed, History, Card Info, Download App). Hold Up for 5 seconds to open the reset window, then press OK to clear the parent PIN while keeping your points and pets.
-6. The card needs no Wi-Fi setup. Without an Android phone you can use the web version (a browser with Web Bluetooth is required); for everyday use, pair the app with the card.
+1. Install the AI Points Card Android app first from https://www.pgyer.com/aijifenka (or hold OK on the card, choose Download App, and scan the QR code on screen), then turn on Bluetooth and connect to your card.
+2. On first power-on, pick a pet egg with Up/Down and press OK to claim it.
+3. On the home screen, press Up/Down for points history or OK for the pet screen. Switch pet slots with Up/Down, press OK to feed (5 points per feed), and hold OK to return home. The three growth-stage goals are 50 / 100 / 150 points (10 / 20 / 30 feeds).
+4. Add or deduct points and redeem rewards in the app; they sync to the card. Card buttons are locked while connected and unlock after disconnecting. Hold OK for the menu, or hold Up for 5 seconds to clear the parent PIN while keeping points and pets.
+5. No Wi-Fi setup is needed on the card.

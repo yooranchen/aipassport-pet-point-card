@@ -197,6 +197,16 @@ class BleCardTransport implements CardTransport {
     } on Object {
       _mtu = 23;
     }
+
+    // 请求高速 BLE 连接间隔（Android 有效；iOS 或不支持的机型静默忽略）。
+    try {
+      await _ble.requestConnectionPriority(
+        deviceId: deviceId,
+        priority: ConnectionPriority.highPerformance,
+      );
+    } on Object {
+      // 不支持连接优先级协商时保持系统默认间隔
+    }
   }
 
   @override
@@ -263,8 +273,18 @@ class BleCardTransport implements CardTransport {
         (ByteWriter()..u32(sinceCount)).toBytes(),
       );
       if (!response.isOk) throw CardException.fromResponse(response);
-      // 固件先推流水、再回响应；留一点时间收尾最后几包。
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      // 固件先推流水、再发 [0x04,0,latest]；仅在跨特征值回调尚有在途包时短等收尾。
+      final latest = response.data.length >= 4
+          ? ByteReader(response.data).u32()
+          : sinceCount;
+      final expected = latest > sinceCount ? (latest - sinceCount) : 0;
+      if (expected > 0 && _historySink.length < expected) {
+        final deadline = DateTime.now().add(const Duration(milliseconds: 80));
+        while (_historySink.length < expected &&
+            DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
       final list = List<TxRecord>.from(_historySink);
       _sortByIndex(list);
       return list;
@@ -429,13 +449,17 @@ class BleCardTransport implements CardTransport {
 
   @override
   Future<void> dispose() async {
-    for (final subscription in _notifications) {
-      await subscription.cancel();
-    }
-    _notifications.clear();
+    _connected = false;
+    // 优先取消连接订阅，立即触发底层 BluetoothGatt.disconnect()/close()，
+    // 不让串行的通知取消等待拖慢断连（尤其在退出 App 场景）。
     await _connectionSubscription?.cancel();
     _connectionSubscription = null;
-    _connected = false;
+    final subscriptions =
+        List<StreamSubscription<List<int>>>.from(_notifications);
+    _notifications.clear();
+    for (final subscription in subscriptions) {
+      unawaited(subscription.cancel().catchError((Object _) {}));
+    }
     await _stateController.close();
     await _disconnectController.close();
   }

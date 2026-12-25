@@ -80,7 +80,7 @@ test('CardState 20 字节编解码（含负数积分）', () => {
   assert.equal(decoded.petStage, 2);
   assert.equal(decoded.growthXp, 30);
   assert.equal(decoded.isAuthenticated, true);
-  assert.equal(decoded.growthProgress, 0.3);
+  assert.equal(decoded.growthProgress, 0.2);
   assert.throws(() => CardState.fromBytes(new Uint8Array(19)), /长度不足/);
 });
 
@@ -182,7 +182,7 @@ test('行为 / 阶段 / 密码规则', () => {
   assert.equal(isValidPin('1234'), true);
   assert.equal(isValidPin('123'), false);
   assert.equal(isValidPin('12a4'), false);
-  // 新数值：蛋/幼体/成长体统一 5 分、+5 经验，三段目标均为 100（各 20 次）。
+  // 新数值：统一 5 分、+5 经验，三段目标分别为 50／100／150（10／20／30 次）。
   assert.equal(feedCost(0), 5);
   assert.equal(feedCost(1), 5);
   assert.equal(feedCost(2), 5);
@@ -191,9 +191,10 @@ test('行为 / 阶段 / 密码规则', () => {
   assert.equal(feedXp(1), 5);
   assert.equal(feedXp(2), 5);
   assert.equal(feedXp(3), 0);
-  assert.equal(stageGoal(0), 100);
+  assert.equal(stageGoal(0), 50);
   assert.equal(stageGoal(1), 100);
-  assert.equal(stageGoal(2), 100);
+  assert.equal(stageGoal(2), 150);
+  assert.equal(stageGoal(3), 0);
 });
 
 test('CONTROL_OP 新增宠物本与标题操作码，且不与 0x14 冲突', () => {
@@ -223,17 +224,18 @@ test('PetBookSlot 10 字节小端解析与进度文案', () => {
   assert.equal(slot.petId, 105);
   assert.equal(slot.stage, 2);
   assert.equal(slot.growthXp, 30);
-  assert.equal(slot.progressText, '成长 30 / 100');
-  assert.equal(Math.round(slot.progressRatio * 100), 30);
+  assert.equal(slot.progressText, '成长 30 / 150');
+  assert.equal(Math.round(slot.progressRatio * 100), 20);
 
   const egg = PetBookSlot.fromBytes(
-    new ByteWriter().u8(1).u8(0).u8(0).u16(101).u8(0).u16(45).u16(45).toBytes(),
+    new ByteWriter().u8(1).u8(0).u8(0).u16(101).u8(0).u16(20).u16(20).toBytes(),
   );
-  assert.equal(egg.progressText, '温暖 45%');
+  assert.equal(egg.progressText, '温暖 20 / 50');
+  assert.equal(Math.round(egg.progressRatio * 100), 40);
 
-  // 幼体(stage 1)看 growth_xp,不能读 warmth —— 破壳后 warmth 固定 100。
+  // 幼体(stage 1)看 growth_xp,不能读 warmth —— 破壳后 warmth 固定为 50。
   const baby = PetBookSlot.fromBytes(
-    new ByteWriter().u8(1).u8(0).u8(0).u16(102).u8(1).u16(100).u16(35).toBytes(),
+    new ByteWriter().u8(1).u8(0).u8(0).u16(102).u8(1).u16(50).u16(35).toBytes(),
   );
   assert.equal(baby.progressValue, 35);
   assert.equal(baby.progressText, '成长 35 / 100');

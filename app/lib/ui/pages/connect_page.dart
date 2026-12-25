@@ -5,6 +5,7 @@ import '../../services/ble_permission.dart';
 import '../../services/card_controller.dart';
 import '../../services/card_transport.dart';
 import '../../theme/app_theme.dart';
+import '../widgets/root_back_scope.dart';
 import '../widgets/soft_card.dart';
 import '../widgets/toast.dart';
 import 'home_shell.dart';
@@ -90,8 +91,10 @@ class _ConnectPageState extends State<ConnectPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    return Scaffold(
-      body: SafeArea(
+    return RootBackScope(
+      controller: controller,
+      child: Scaffold(
+        body: SafeArea(
         child: AnimatedBuilder(
           animation: controller,
           builder: (context, _) {
@@ -143,6 +146,7 @@ class _ConnectPageState extends State<ConnectPage> with WidgetsBindingObserver {
             );
           },
         ),
+      ),
       ),
     );
   }

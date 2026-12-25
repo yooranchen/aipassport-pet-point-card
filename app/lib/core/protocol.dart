@@ -255,16 +255,18 @@ class PetStage {
   static int feedCost(int stage) => stage >= egg && stage <= growing ? 5 : 0;
 
   /// 该阶段单次喂养增加的经验（蛋为温暖值，幼体／成长体为成长值）：
-  /// 每段都是 20 次养满（0..100，每次 +5）。
+  /// 每次 +5，三段目标依次为 50／100／150。
   static int feedXp(int stage) => stage >= egg && stage <= growing ? 5 : 0;
 
-  /// 该阶段进化所需的累计经验（每段 100，即 20 次喂养）。
+  /// 该阶段进化所需的累计经验：50／100／150（10／20／30 次喂养）。
   static int stageGoal(int stage) {
     switch (stage) {
       case egg:
+        return 50;
       case baby:
-      case growing:
         return 100;
+      case growing:
+        return 150;
       default:
         return 0;
     }

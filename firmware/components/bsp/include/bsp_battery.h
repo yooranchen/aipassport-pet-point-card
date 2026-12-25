@@ -12,5 +12,13 @@ esp_err_t bsp_battery_init(void);
 // 剩余电量百分比 0..100;读失败返回 -1。
 int bsp_battery_soc(void);
 
+// SOC × 256(0x04 整数% + 0x05 的 1/256%);0..25600,读失败或越界返回 -1。
+// 供上层做小幅变化趋势判断,不要拿它当硬件充电检测。
+int bsp_battery_soc_q8(void);
+
 // 电池电压 mV;读失败返回 -1。
 int bsp_battery_mv(void);
+
+// 让 CW2017 进入睡眠态(CONFIG 0x30 重启后写 0xF0)，供深睡前关闭电量计。
+// 未初始化返回 ESP_ERR_INVALID_STATE；寄存器写入失败返回 ESP_FAIL。
+esp_err_t bsp_battery_sleep(void);

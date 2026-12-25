@@ -6,6 +6,8 @@ idf_component_register(
          "pet_art.c"
          "pet_store.c"
          "points_app.c"
+         "points_battery.c"
+         "points_power.c"
          "points_view.c"
          "points_ble.c"
          "fap_screenshot.c"

@@ -79,10 +79,12 @@ static uint8_t s_last_resp_len;
 static uint32_t s_upload_total;
 static uint32_t s_progress_sent;
 
-// HISTORY 推送(由 note 任务串行发,避免在 host 任务里长时间阻塞)
+// HISTORY / PET_LIST 流式推送(由 note 任务带间隔串行发,避免在 host 任务阻塞或挤爆 mbuf)
 static volatile bool s_hist_running;
 static volatile uint32_t s_hist_next;
 static volatile uint32_t s_hist_end;
+static volatile bool s_pet_list_running;
+static volatile uint8_t s_pet_list_next;
 
 // 整卡恢复(0x08/0x09/0x0A):最多 480 × 8 B = 3840 B
 static points_restore_header_t s_restore_hdr;
@@ -125,15 +127,27 @@ static void put_u32(uint8_t *p, uint32_t value)
 
 // ------------------------------------------------------------------ 发送
 
-static void send_note(uint16_t handle, const uint8_t *data, uint16_t len)
+static bool send_note(uint16_t handle, const uint8_t *data, uint16_t len)
 {
-    if (s_conn == BLE_HS_CONN_HANDLE_NONE || !s_synced) return;
+    if (s_conn == BLE_HS_CONN_HANDLE_NONE || !s_synced) return false;
     struct os_mbuf *om = ble_hs_mbuf_from_flat(data, len);
-    if (om == NULL) return;
+    if (om == NULL) return false;
     int rc = ble_gatts_notify_custom(s_conn, handle, om);
     if (rc != 0) {
         ESP_LOGD(TAG, "notify 0x%04x 失败: %d", handle, rc);
+        return false;
     }
+    return true;
+}
+
+static void send_note_reliable(uint16_t handle, const uint8_t *data, uint16_t len)
+{
+    for (int attempt = 0; attempt < 8; attempt++) {
+        if (s_conn == BLE_HS_CONN_HANDLE_NONE || !s_synced) return;
+        if (send_note(handle, data, len)) return;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    ESP_LOGW(TAG, "notify 0x%04x 重试后仍失败", handle);
 }
 
 static void enqueue_note(uint16_t handle, const uint8_t *data, uint16_t len)
@@ -143,12 +157,20 @@ static void enqueue_note(uint16_t handle, const uint8_t *data, uint16_t len)
     memset(&note, 0, sizeof(note));
     note.handle = handle;
     note.len = len;
-    memcpy(note.data, data, len);
+    if (len > 0 && data != NULL) memcpy(note.data, data, len);
     if (xQueueSend(s_note_q, &note, 0) != pdTRUE) {
         note_t drop;
         (void)xQueueReceive(s_note_q, &drop, 0);
         (void)xQueueSend(s_note_q, &note, 0);
     }
+}
+
+static void wakeup_note_task(void)
+{
+    if (s_note_q == NULL) return;
+    note_t wake;
+    memset(&wake, 0, sizeof(wake));
+    (void)xQueueSend(s_note_q, &wake, 0);
 }
 
 static void reply(uint8_t op, uint8_t status, const uint8_t *data, uint8_t len)
@@ -168,32 +190,73 @@ static void reply_status(uint8_t op, uint8_t status)
     reply(op, status, NULL, 0);
 }
 
-static void push_history(void)
+static void push_history_step(void)
 {
+    if (s_conn == BLE_HS_CONN_HANDLE_NONE) {
+        s_hist_running = false;
+        return;
+    }
     uint32_t latest = s_hist_end;
-    while (s_hist_running) {
-        if (s_conn == BLE_HS_CONN_HANDLE_NONE) {
-            s_hist_running = false;
-            break;
-        }
-        if (s_hist_next >= latest) {
-            uint8_t frame[6];
-            frame[0] = PTS_OP_SYNC;
-            frame[1] = 0;
-            put_u32(frame + 2, latest);
-            s_last_resp_len = sizeof(frame);
-            memcpy(s_last_resp, frame, sizeof(frame));
-            send_note(s_ctrl_handle, frame, sizeof(frame));
-            s_hist_running = false;
-            break;
-        }
-        uint8_t record[12];
-        if (points_app_history(s_hist_next, record)) {
-            send_note(s_hist_handle, record, sizeof(record));
-        }
-        s_hist_next++;
-        // 给链路一点喘息时间,避免 mbuf 被 notify 挤满
-        vTaskDelay(pdMS_TO_TICKS(8));
+    if (s_hist_next >= latest) {
+        uint8_t frame[6];
+        frame[0] = PTS_OP_SYNC;
+        frame[1] = 0;
+        put_u32(frame + 2, latest);
+        s_last_resp_len = sizeof(frame);
+        memcpy(s_last_resp, frame, sizeof(frame));
+        send_note_reliable(s_ctrl_handle, frame, sizeof(frame));
+        s_hist_running = false;
+        return;
+    }
+    uint8_t record[12];
+    if (points_app_history(s_hist_next, record)) {
+        send_note_reliable(s_hist_handle, record, sizeof(record));
+    }
+    s_hist_next++;
+}
+
+static void push_pet_list_step(void)
+{
+    if (s_conn == BLE_HS_CONN_HANDLE_NONE) {
+        s_pet_list_running = false;
+        return;
+    }
+    uint8_t slot = s_pet_list_next;
+    uint8_t frame[PTS_NOTE_MAX];
+    frame[0] = PTS_OP_PET_LIST;
+    frame[1] = 0;
+
+    if (slot >= PET_SLOT_COUNT) {
+        frame[2] = 0xFF;
+        frame[3] = PET_SLOT_COUNT;
+        s_last_resp_len = 4;
+        memcpy(s_last_resp, frame, 4);
+        send_note_reliable(s_ctrl_handle, frame, 4);
+        s_pet_list_running = false;
+        return;
+    }
+
+    // 固定推送 32 槽(物理顺序 0..31),每条 24 B:
+    // [used(1), total=32, pet_id(u16), name(16), crc32(u32)]。
+    pet_info_t info;
+    uint8_t *data = frame + 2;
+    memset(data, 0, 24);
+    data[1] = PET_SLOT_COUNT;
+    if (pet_store_read_slot(slot, &info)) {
+        data[0] = 1;
+        put_u16(data + 2, info.pet_id);
+        memcpy(data + 4, info.name, PET_NAME_BYTES);
+        put_u32(data + 20, info.crc);
+    }
+    send_note_reliable(s_ctrl_handle, frame, 26);
+    s_pet_list_next++;
+}
+
+static void drain_note_queue(void)
+{
+    note_t note;
+    while (xQueueReceive(s_note_q, &note, 0) == pdTRUE) {
+        if (note.len > 0) send_note_reliable(note.handle, note.data, note.len);
     }
 }
 
@@ -202,10 +265,19 @@ static void note_task(void *arg)
     (void)arg;
     note_t note;
     for (;;) {
-        if (xQueueReceive(s_note_q, &note, pdMS_TO_TICKS(30)) == pdTRUE) {
-            send_note(note.handle, note.data, note.len);
+        if (!s_hist_running && !s_pet_list_running) {
+            if (xQueueReceive(s_note_q, &note, portMAX_DELAY) == pdTRUE && note.len > 0) {
+                send_note_reliable(note.handle, note.data, note.len);
+            }
+            continue;
         }
-        if (s_hist_running) push_history();
+        drain_note_queue();
+        if (s_hist_running) push_history_step();
+        if (s_pet_list_running) push_pet_list_step();
+        if (s_hist_running || s_pet_list_running) {
+            // 给 NimBLE mbuf/ACL 留喘息窗口,避免连续 notify 挤爆缓冲丢包
+            vTaskDelay(pdMS_TO_TICKS(6));
+        }
     }
 }
 
@@ -301,6 +373,7 @@ static void handle_control(uint8_t *req, uint16_t len)
         s_hist_next = since;
         s_hist_end = latest;
         s_hist_running = true;
+        wakeup_note_task();
         break;   // 历史推完由 note 任务补发 [0x04,0,latest]
     }
 
@@ -406,25 +479,11 @@ static void handle_control(uint8_t *req, uint16_t len)
     }
 
     case PTS_OP_PET_LIST: {
-        // 固定推送 32 槽(物理顺序 0..31),每条 24 B:
-        // [used(1), total=32, pet_id(u16), name(16), crc32(u32)]。
-        // 有效槽 used=1;空槽 used=0/pet_id=0/name 全 0/crc=0。末帧 [0xFF,32] 结束。
-        for (uint8_t i = 0; i < PET_SLOT_COUNT; i++) {
-            pet_info_t info;
-            memset(data, 0, 24);
-            data[1] = PET_SLOT_COUNT;
-            if (pet_store_read_slot(i, &info)) {
-                data[0] = 1;
-                put_u16(data + 2, info.pet_id);
-                memcpy(data + 4, info.name, PET_NAME_BYTES);
-                put_u32(data + 20, info.crc);
-            }
-            reply(PTS_OP_PET_LIST, 0, data, 24);
-        }
-        memset(data, 0, 2);
-        data[0] = 0xFF;
-        data[1] = PET_SLOT_COUNT;
-        reply(PTS_OP_PET_LIST, 0, data, 2);
+        // 交由 note 任务带间隔串行推送 32 槽 + 末帧 [0xFF,32],
+        // 避免在 host 任务阻塞或连发 33 包挤爆 NimBLE mbuf 导致丢包超时。
+        s_pet_list_next = 0;
+        s_pet_list_running = true;
+        wakeup_note_task();
         break;
     }
 
@@ -719,6 +778,19 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         if (event->connect.status == 0) {
             s_conn = event->connect.conn_handle;
             ESP_LOGI(TAG, "已连接,MTU=%u", (unsigned)ble_att_mtu(s_conn));
+            // 协商 15~25 ms 连接间隔(兼顾 Android/iOS 下限),缩短 App 连续交互延迟
+            struct ble_gap_upd_params upd = {
+                .itvl_min = 12,
+                .itvl_max = 20,
+                .latency = 0,
+                .supervision_timeout = 400,
+                .min_ce_len = 0,
+                .max_ce_len = 0,
+            };
+            int upd_rc = ble_gap_update_params(s_conn, &upd);
+            if (upd_rc != 0) {
+                ESP_LOGD(TAG, "连接参数更新请求失败 %d", upd_rc);
+            }
             points_app_note_activity();
         } else {
             ESP_LOGW(TAG, "连接失败 %d", event->connect.status);
@@ -730,6 +802,7 @@ static int gap_event(struct ble_gap_event *event, void *arg)
         ESP_LOGI(TAG, "断开 (%d)", event->disconnect.reason);
         s_conn = BLE_HS_CONN_HANDLE_NONE;
         s_hist_running = false;
+        s_pet_list_running = false;
         restore_reset();
         memset(&s_restore_hdr, 0, sizeof(s_restore_hdr));
         points_app_logout();   // 清鉴权,下一条连接需重新 AUTH

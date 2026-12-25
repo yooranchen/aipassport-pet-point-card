@@ -8,6 +8,8 @@
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
+#include "driver/gpio.h"
 
 static const char *TAG = "bsp_btn";
 
@@ -89,6 +91,30 @@ esp_err_t bsp_button_init(bsp_btn_cb_t cb, void *user) {
 
     ESP_LOGI(TAG, "按键就绪:ADC1_CH%d 三键分压", BSP_BTN_ADC_CHANNEL);
     return ESP_OK;
+}
+
+esp_err_t bsp_button_enable_deep_sleep_wakeup(void) {
+    // GPIO0 常态由外部 10 kΩ 上拉到 3.3 V；任一按键按下会经分压电阻把节点拉到
+    // 0~0.6 V 左右，满足数字低电平条件。这里关闭内部上下拉，避免与外部上拉叠加。
+    const gpio_config_t io = {
+        .pin_bit_mask = 1ULL << BSP_BTN_ADC_GPIO,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    esp_err_t e = gpio_config(&io);
+    if (e != ESP_OK) {
+        ESP_LOGE(TAG, "深睡唤醒 GPIO%d 配置失败: %s", BSP_BTN_ADC_GPIO, esp_err_to_name(e));
+        return e;
+    }
+    e = esp_deep_sleep_enable_gpio_wakeup(1ULL << BSP_BTN_ADC_GPIO,
+                                          ESP_GPIO_WAKEUP_GPIO_LOW);
+    if (e != ESP_OK) {
+        ESP_LOGE(TAG, "深睡 GPIO%d 低电平唤醒注册失败: %s",
+                 BSP_BTN_ADC_GPIO, esp_err_to_name(e));
+    }
+    return e;
 }
 
 int bsp_button_read_mv(void) {
